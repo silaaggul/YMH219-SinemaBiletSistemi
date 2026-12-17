@@ -1,0 +1,605 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using CineSeat.Application.DTOs;
+using DevExpress.LookAndFeel;
+using DevExpress.UserSkins;
+using DevExpress.Utils;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+
+namespace CineSeat.WinForms.Theme;
+
+public static class CineSeatTheme
+{
+    public static readonly Color BackgroundPrimary = Color.FromArgb(11, 15, 26);       // #0B0F1A
+    public static readonly Color HeaderBackground = Color.FromArgb(13, 18, 32);        // #0D1220
+    public static readonly Color SurfaceCard = Color.FromArgb(18, 25, 43);             // #12192B
+    public static readonly Color SurfaceCardHover = Color.FromArgb(24, 34, 58);        // #18223A
+    public static readonly Color SurfaceElevated = Color.FromArgb(22, 31, 52);         // #161F34
+    public static readonly Color BorderSubtle = Color.FromArgb(34, 46, 74);            // #222E4A
+
+    public static readonly Color GoldPrimary = Color.FromArgb(245, 183, 0);            // #F5B700
+    public static readonly Color GoldHover = Color.FromArgb(255, 200, 36);             // #FFC824
+    public static readonly Color GoldSoftFill = Color.FromArgb(46, 36, 16);            // #2E2410
+    public static readonly Color GoldBorder = Color.FromArgb(186, 136, 18);            // #BA8812
+
+    public static readonly Color TextPrimary = Color.White;
+    public static readonly Color TextSecondary = Color.FromArgb(148, 163, 184);        // #94A3B8
+    public static readonly Color TextMuted = Color.FromArgb(100, 116, 139);            // #64748B
+
+    public const string FontFamilyName = "Segoe UI";
+
+    public static void ApplyGlobalLookAndFeel()
+    {
+        BonusSkins.Register();
+        WindowsFormsSettings.ForceDirectXPaint();
+        WindowsFormsSettings.AllowAutoScale = DefaultBoolean.True;
+        WindowsFormsSettings.ScrollUIMode = ScrollUIMode.Fluent;
+        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Darkness);
+    }
+
+    public static Font CreateFont(float size, FontStyle style = FontStyle.Regular)
+    {
+        return new Font(FontFamilyName, size, style, GraphicsUnit.Point);
+    }
+
+    public static Font CreatePixelFont(float pixelSize, FontStyle style = FontStyle.Regular)
+    {
+        return new Font(FontFamilyName, pixelSize, style, GraphicsUnit.Pixel);
+    }
+
+    public static void SizeButtonToText(
+        SimpleButton button,
+        int horizontalPadding = 18,
+        int verticalPadding = 8,
+        int minWidth = 0,
+        int minHeight = 34)
+    {
+        Font font = button.Appearance.Font ?? button.Font;
+        Size textSize = TextRenderer.MeasureText(
+            button.Text,
+            font,
+            new Size(int.MaxValue, int.MaxValue),
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+
+        int width = Math.Max(minWidth, textSize.Width + (horizontalPadding * 2));
+        int height = Math.Max(minHeight, textSize.Height + (verticalPadding * 2));
+
+        button.Size = new Size(width, height);
+        button.MinimumSize = new Size(width, height);
+    }
+
+    public static void StylePrimaryGoldButton(
+        SimpleButton button,
+        float fontSize = 9.5f,
+        int cornerRadius = 18,
+        int horizontalPadding = 22,
+        int minHeight = 38)
+    {
+        button.LookAndFeel.UseDefaultLookAndFeel = false;
+        button.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        button.ButtonStyle = BorderStyles.NoBorder;
+        button.AllowFocus = false;
+        button.Cursor = Cursors.Hand;
+
+        button.Appearance.BackColor = GoldPrimary;
+        button.Appearance.ForeColor = BackgroundPrimary;
+        button.Appearance.Font = CreateFont(fontSize, FontStyle.Bold);
+        button.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        button.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        button.Appearance.Options.UseBackColor = true;
+        button.Appearance.Options.UseForeColor = true;
+        button.Appearance.Options.UseFont = true;
+        button.Appearance.Options.UseTextOptions = true;
+
+        button.AppearanceHovered.BackColor = GoldHover;
+        button.AppearanceHovered.ForeColor = BackgroundPrimary;
+        button.AppearanceHovered.Options.UseBackColor = true;
+        button.AppearanceHovered.Options.UseForeColor = true;
+
+        button.AppearancePressed.BackColor = GoldBorder;
+        button.AppearancePressed.ForeColor = BackgroundPrimary;
+        button.AppearancePressed.Options.UseBackColor = true;
+        button.AppearancePressed.Options.UseForeColor = true;
+
+        SizeButtonToText(button, horizontalPadding, 8, minHeight: minHeight);
+        AttachRoundedRegion(button, cornerRadius);
+    }
+
+    public static void StyleSecondaryOutlineButton(
+        SimpleButton button,
+        float fontSize = 9f,
+        int cornerRadius = 16,
+        int horizontalPadding = 18,
+        int minHeight = 36)
+    {
+        button.LookAndFeel.UseDefaultLookAndFeel = false;
+        button.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        button.ButtonStyle = BorderStyles.UltraFlat;
+        button.AllowFocus = false;
+        button.Cursor = Cursors.Hand;
+
+        button.Appearance.BackColor = SurfaceCard;
+        button.Appearance.ForeColor = TextPrimary;
+        button.Appearance.BorderColor = BorderSubtle;
+        button.Appearance.Font = CreateFont(fontSize, FontStyle.Bold);
+        button.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        button.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        button.Appearance.Options.UseBackColor = true;
+        button.Appearance.Options.UseForeColor = true;
+        button.Appearance.Options.UseBorderColor = true;
+        button.Appearance.Options.UseFont = true;
+        button.Appearance.Options.UseTextOptions = true;
+
+        button.AppearanceHovered.BackColor = SurfaceCardHover;
+        button.AppearanceHovered.ForeColor = GoldPrimary;
+        button.AppearanceHovered.BorderColor = GoldBorder;
+        button.AppearanceHovered.Options.UseBackColor = true;
+        button.AppearanceHovered.Options.UseForeColor = true;
+        button.AppearanceHovered.Options.UseBorderColor = true;
+
+        SizeButtonToText(button, horizontalPadding, 8, minHeight: minHeight);
+        AttachRoundedRegion(button, cornerRadius);
+    }
+
+    public static void StyleNavButton(SimpleButton button, bool isActive)
+    {
+        button.LookAndFeel.UseDefaultLookAndFeel = false;
+        button.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        button.AllowFocus = false;
+        button.Cursor = Cursors.Hand;
+
+        if (isActive)
+        {
+            button.ButtonStyle = BorderStyles.UltraFlat;
+            button.Appearance.BackColor = GoldSoftFill;
+            button.Appearance.ForeColor = GoldPrimary;
+            button.Appearance.BorderColor = GoldBorder;
+            button.Appearance.Font = CreateFont(9f, FontStyle.Bold);
+        }
+        else
+        {
+            button.ButtonStyle = BorderStyles.NoBorder;
+            button.Appearance.BackColor = HeaderBackground;
+            button.Appearance.ForeColor = TextSecondary;
+            button.Appearance.BorderColor = HeaderBackground;
+            button.Appearance.Font = CreateFont(9f, FontStyle.Regular);
+        }
+
+        button.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        button.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        button.Appearance.Options.UseBackColor = true;
+        button.Appearance.Options.UseForeColor = true;
+        button.Appearance.Options.UseBorderColor = true;
+        button.Appearance.Options.UseFont = true;
+        button.Appearance.Options.UseTextOptions = true;
+
+        button.AppearanceHovered.BackColor = isActive ? GoldSoftFill : SurfaceCard;
+        button.AppearanceHovered.ForeColor = isActive ? GoldPrimary : TextPrimary;
+        button.AppearanceHovered.Options.UseBackColor = true;
+        button.AppearanceHovered.Options.UseForeColor = true;
+
+        SizeButtonToText(button, horizontalPadding: 18, verticalPadding: 7, minWidth: 84, minHeight: 34);
+        AttachRoundedRegion(button, 16);
+    }
+
+    public static void StyleGoldLinkButton(SimpleButton button, float fontSize = 8.5f)
+    {
+        button.LookAndFeel.UseDefaultLookAndFeel = false;
+        button.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        button.ButtonStyle = BorderStyles.NoBorder;
+        button.AllowFocus = false;
+        button.Cursor = Cursors.Hand;
+
+        button.Appearance.BackColor = SurfaceCard;
+        button.Appearance.ForeColor = GoldPrimary;
+        button.Appearance.Font = CreateFont(fontSize, FontStyle.Bold);
+        button.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
+        button.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        button.Appearance.Options.UseBackColor = true;
+        button.Appearance.Options.UseForeColor = true;
+        button.Appearance.Options.UseFont = true;
+        button.Appearance.Options.UseTextOptions = true;
+
+        button.AppearanceHovered.BackColor = SurfaceCardHover;
+        button.AppearanceHovered.ForeColor = GoldHover;
+        button.AppearanceHovered.Options.UseBackColor = true;
+        button.AppearanceHovered.Options.UseForeColor = true;
+
+        SizeButtonToText(button, horizontalPadding: 6, verticalPadding: 2, minWidth: 64, minHeight: 24);
+    }
+
+    public static void StyleArrowButton(SimpleButton button)
+    {
+        button.LookAndFeel.UseDefaultLookAndFeel = false;
+        button.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        button.ButtonStyle = BorderStyles.UltraFlat;
+        button.AllowFocus = false;
+        button.Cursor = Cursors.Hand;
+
+        button.Appearance.BackColor = SurfaceCard;
+        button.Appearance.ForeColor = TextSecondary;
+        button.Appearance.BorderColor = BorderSubtle;
+        button.Appearance.Font = CreateFont(12f, FontStyle.Bold);
+        button.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        button.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        button.Appearance.Options.UseBackColor = true;
+        button.Appearance.Options.UseForeColor = true;
+        button.Appearance.Options.UseBorderColor = true;
+        button.Appearance.Options.UseFont = true;
+        button.Appearance.Options.UseTextOptions = true;
+
+        button.AppearanceHovered.BackColor = GoldSoftFill;
+        button.AppearanceHovered.ForeColor = GoldPrimary;
+        button.AppearanceHovered.BorderColor = GoldBorder;
+        button.AppearanceHovered.Options.UseBackColor = true;
+        button.AppearanceHovered.Options.UseForeColor = true;
+        button.AppearanceHovered.Options.UseBorderColor = true;
+
+        button.Size = new Size(36, 36);
+        button.MinimumSize = new Size(36, 36);
+        AttachRoundedRegion(button, 18);
+    }
+
+    public static void AttachRoundedRegion(Control control, int radius)
+    {
+        if (control.Tag is string tag && tag == "__rounded_attached__")
+        {
+            ApplyRoundedRegionNow(control, radius);
+            return;
+        }
+
+        control.Tag = "__rounded_attached__";
+        control.SizeChanged += (_, _) => ApplyRoundedRegionNow(control, radius);
+        control.HandleCreated += (_, _) => ApplyRoundedRegionNow(control, radius);
+        ApplyRoundedRegionNow(control, radius);
+    }
+
+    private static void ApplyRoundedRegionNow(Control control, int radius)
+    {
+        if (control.Width <= 0 || control.Height <= 0)
+        {
+            return;
+        }
+
+        using GraphicsPath path = CreateRoundedRectanglePath(
+            new Rectangle(0, 0, control.Width, control.Height),
+            radius);
+
+        Region? oldRegion = control.Region;
+        control.Region = new Region(path);
+        oldRegion?.Dispose();
+    }
+
+    public static GraphicsPath CreateRoundedRectanglePath(Rectangle bounds, int radius)
+    {
+        int diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        var path = new GraphicsPath();
+
+        if (diameter <= 0)
+        {
+            path.AddRectangle(bounds);
+            return path;
+        }
+
+        path.AddArc(bounds.X, bounds.Y, diameter, diameter, 180, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Y, diameter, diameter, 270, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+        path.AddArc(bounds.X, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    public static Bitmap CreateFilmVisual(
+        FilmSummaryDto film,
+        Size size,
+        bool showBadges = true,
+        bool isSpotlight = false)
+    {
+        int width = Math.Max(size.Width, 240);
+        int height = Math.Max(size.Height, 160);
+
+        var bitmap = new Bitmap(width, height);
+        // DPI'dan bağımsız tutarlı çizim için 96 DPI sabitlenir ve piksel fontları kullanılır.
+        bitmap.SetResolution(96f, 96f);
+
+        using Graphics g = Graphics.FromImage(bitmap);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+
+        Image? loadedPoster = TryLoadPosterImage(film.PosterPath);
+        if (loadedPoster is not null)
+        {
+            using (loadedPoster)
+            {
+                DrawImageCover(g, loadedPoster, new Rectangle(0, 0, width, height));
+            }
+        }
+        else
+        {
+            DrawCinematicPlaceholderBackdrop(g, film, width, height, isSpotlight);
+        }
+
+        // Alt kısma kartla yumuşak bütünleşen koyu sinematik gradyan
+        using (var bottomFade = new LinearGradientBrush(
+            new Rectangle(0, height / 3, width, height - (height / 3)),
+            Color.FromArgb(0, 11, 15, 26),
+            Color.FromArgb(isSpotlight ? 225 : 210, 14, 20, 35),
+            LinearGradientMode.Vertical))
+        {
+            g.FillRectangle(bottomFade, 0, height / 3, width, height - (height / 3));
+        }
+
+        if (isSpotlight)
+        {
+            DrawSpotlightTypography(g, film, width, height);
+        }
+
+        if (showBadges)
+        {
+            DrawImdbBadge(g, film.ImdbRating, width);
+
+            if (!string.IsNullOrWhiteSpace(film.PrimaryHallName))
+            {
+                DrawHallBadge(g, film.PrimaryHallName, width, height);
+            }
+        }
+
+        return bitmap;
+    }
+
+    private static Image? TryLoadPosterImage(string? posterPath)
+    {
+        if (string.IsNullOrWhiteSpace(posterPath))
+        {
+            return null;
+        }
+
+        string[] candidates =
+        {
+            posterPath,
+            Path.Combine(AppContext.BaseDirectory, posterPath),
+            Path.Combine(Environment.CurrentDirectory, posterPath)
+        };
+
+        foreach (string path in candidates)
+        {
+            if (File.Exists(path))
+            {
+                try
+                {
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    return Image.FromStream(stream);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static void DrawImageCover(Graphics g, Image image, Rectangle target)
+    {
+        float targetRatio = (float)target.Width / target.Height;
+        float imageRatio = (float)image.Width / image.Height;
+
+        Rectangle srcRect;
+        if (imageRatio > targetRatio)
+        {
+            int newWidth = (int)(image.Height * targetRatio);
+            int offsetX = (image.Width - newWidth) / 2;
+            srcRect = new Rectangle(offsetX, 0, newWidth, image.Height);
+        }
+        else
+        {
+            int newHeight = (int)(image.Width / targetRatio);
+            int offsetY = (image.Height - newHeight) / 2;
+            srcRect = new Rectangle(0, offsetY, image.Width, newHeight);
+        }
+
+        g.DrawImage(image, target, srcRect, GraphicsUnit.Pixel);
+    }
+
+    private static void DrawCinematicPlaceholderBackdrop(
+        Graphics g,
+        FilmSummaryDto film,
+        int width,
+        int height,
+        bool isSpotlight)
+    {
+        (Color topLeft, Color bottomRight, Color glowColor) = GetGenrePalette(film.Title, film.Genres);
+
+        using (var bgBrush = new LinearGradientBrush(
+            new Rectangle(0, 0, width, height),
+            topLeft,
+            bottomRight,
+            LinearGradientMode.ForwardDiagonal))
+        {
+            g.FillRectangle(bgBrush, 0, 0, width, height);
+        }
+
+        using (var glowPath = new GraphicsPath())
+        {
+            int glowSize = Math.Max(width, height);
+            glowPath.AddEllipse(width / 2 - glowSize / 2, -glowSize / 3, glowSize, glowSize);
+            using var glowBrush = new PathGradientBrush(glowPath)
+            {
+                CenterColor = Color.FromArgb(isSpotlight ? 115 : 90, glowColor),
+                SurroundColors = new[] { Color.FromArgb(0, glowColor) }
+            };
+            g.FillPath(glowBrush, glowPath);
+        }
+
+        using (var accentPen = new Pen(Color.FromArgb(24, 255, 255, 255), 1.5f))
+        {
+            g.DrawLine(accentPen, -20, height * 0.72f, width * 0.65f, -10);
+            g.DrawLine(accentPen, width * 0.35f, height + 10, width + 20, height * 0.25f);
+        }
+
+        if (!isSpotlight)
+        {
+            float titlePx = Math.Clamp(width * 0.068f, 16f, 24f);
+            float subPx = Math.Clamp(width * 0.036f, 10f, 14f);
+
+            using var titleFont = CreatePixelFont(titlePx, FontStyle.Bold);
+            using var subFont = CreatePixelFont(subPx, FontStyle.Bold);
+            using var textBrush = new SolidBrush(Color.FromArgb(238, 255, 255, 255));
+            using var goldBrush = new SolidBrush(Color.FromArgb(225, GoldPrimary));
+            using var format = new StringFormat
+            {
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center,
+                Trimming = StringTrimming.EllipsisCharacter
+            };
+
+            g.DrawString(
+                film.Title.ToUpperInvariant(),
+                titleFont,
+                textBrush,
+                new RectangleF(18, height * 0.24f, width - 36, height * 0.34f),
+                format);
+
+            string tagLine = !string.IsNullOrWhiteSpace(film.Subtitle)
+                ? film.Subtitle.ToUpperInvariant()
+                : film.ReleaseYear.ToString();
+
+            g.DrawString(
+                tagLine,
+                subFont,
+                goldBrush,
+                new RectangleF(18, height * 0.56f, width - 36, subPx + 8),
+                format);
+        }
+    }
+
+    private static void DrawSpotlightTypography(Graphics g, FilmSummaryDto film, int width, int height)
+    {
+        float titlePx = width >= 300 ? 22f : 16f;
+        float subPx = width >= 300 ? 12.5f : 10.5f;
+
+        using var titleFont = CreatePixelFont(titlePx, FontStyle.Bold);
+        using var subFont = CreatePixelFont(subPx, FontStyle.Bold);
+        using var whiteBrush = new SolidBrush(Color.White);
+        using var goldBrush = new SolidBrush(GoldPrimary);
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter
+        };
+
+        float titleTop = height * 0.56f;
+        g.DrawString(
+            film.Title.ToUpperInvariant(),
+            titleFont,
+            whiteBrush,
+            new RectangleF(16, titleTop, width - 32, titlePx * 2.2f),
+            format);
+
+        if (!string.IsNullOrWhiteSpace(film.Subtitle))
+        {
+            g.DrawString(
+                film.Subtitle.ToUpperInvariant(),
+                subFont,
+                goldBrush,
+                new RectangleF(16, titleTop + (titlePx * 2.1f), width - 32, subPx + 8),
+                format);
+        }
+    }
+
+    private static void DrawImdbBadge(Graphics g, decimal imdbRating, int width)
+    {
+        string ratingText = $"{imdbRating:0.0}";
+        using var font = CreatePixelFont(13f, FontStyle.Bold);
+        SizeF measured = g.MeasureString($"★ {ratingText}", font);
+        int badgeWidth = (int)Math.Ceiling(measured.Width) + 18;
+        int badgeHeight = 28;
+        var rect = new Rectangle(width - badgeWidth - 12, 12, badgeWidth, badgeHeight);
+
+        using GraphicsPath path = CreateRoundedRectanglePath(rect, 11);
+        using var bgBrush = new SolidBrush(Color.FromArgb(215, 11, 15, 26));
+        using var borderPen = new Pen(Color.FromArgb(150, GoldPrimary), 1.2f);
+        using var goldBrush = new SolidBrush(GoldPrimary);
+        using var whiteBrush = new SolidBrush(Color.White);
+
+        g.FillPath(bgBrush, path);
+        g.DrawPath(borderPen, path);
+
+        float textY = rect.Y + ((rect.Height - font.Height) / 2f) - 0.5f;
+        g.DrawString("★", font, goldBrush, rect.X + 8, textY);
+        g.DrawString(ratingText, font, whiteBrush, rect.X + 25, textY);
+    }
+
+    private static void DrawHallBadge(Graphics g, string hallName, int width, int height)
+    {
+        using var font = CreatePixelFont(11.5f, FontStyle.Bold);
+        SizeF measured = g.MeasureString(hallName, font);
+        int maxBadgeWidth = Math.Max(120, width - 24);
+        int badgeWidth = Math.Min((int)Math.Ceiling(measured.Width) + 18, maxBadgeWidth);
+        int badgeHeight = 26;
+        var rect = new Rectangle(12, height - badgeHeight - 12, badgeWidth, badgeHeight);
+
+        using GraphicsPath path = CreateRoundedRectanglePath(rect, 9);
+        using var bgBrush = new SolidBrush(Color.FromArgb(220, 11, 15, 26));
+        using var borderPen = new Pen(Color.FromArgb(120, 148, 163, 184), 1f);
+        using var textBrush = new SolidBrush(Color.FromArgb(235, 241, 245, 249));
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Near,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+
+        g.FillPath(bgBrush, path);
+        g.DrawPath(borderPen, path);
+        g.DrawString(
+            hallName,
+            font,
+            textBrush,
+            new RectangleF(rect.X + 9, rect.Y, rect.Width - 16, rect.Height),
+            format);
+    }
+
+    private static (Color TopLeft, Color BottomRight, Color Glow) GetGenrePalette(string title, string genres)
+    {
+        string key = $"{title} {genres}".ToLowerInvariant();
+
+        if (key.Contains("dune") || key.Contains("oppenheimer"))
+        {
+            return (Color.FromArgb(72, 34, 14), Color.FromArgb(15, 19, 32), Color.FromArgb(245, 130, 32));
+        }
+
+        if (key.Contains("interstellar") || key.Contains("inception"))
+        {
+            return (Color.FromArgb(20, 42, 74), Color.FromArgb(11, 15, 28), Color.FromArgb(96, 165, 250));
+        }
+
+        if (key.Contains("avatar"))
+        {
+            return (Color.FromArgb(12, 54, 72), Color.FromArgb(11, 19, 36), Color.FromArgb(34, 211, 238));
+        }
+
+        if (key.Contains("batman") || key.Contains("dark knight"))
+        {
+            return (Color.FromArgb(48, 18, 28), Color.FromArgb(12, 16, 28), Color.FromArgb(239, 68, 68));
+        }
+
+        if (key.Contains("romantik") || key.Contains("komedi") || key.Contains("la la"))
+        {
+            return (Color.FromArgb(58, 34, 78), Color.FromArgb(16, 20, 38), Color.FromArgb(245, 183, 0));
+        }
+
+        if (key.Contains("animasyon") || key.Contains("ters yüz"))
+        {
+            return (Color.FromArgb(30, 48, 92), Color.FromArgb(18, 18, 42), Color.FromArgb(251, 146, 60));
+        }
+
+        return (Color.FromArgb(24, 34, 62), Color.FromArgb(11, 15, 26), GoldPrimary);
+    }
+}

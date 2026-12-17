@@ -1,9 +1,9 @@
-using System;
-using System.Drawing;
-using System.Windows.Forms;
-using DevExpress.LookAndFeel;
-using DevExpress.UserSkins;
+using CineSeat.Infrastructure;
+using CineSeat.Infrastructure.Persistence;
+using CineSeat.WinForms.Forms;
+using CineSeat.WinForms.Theme;
 using DevExpress.XtraEditors;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CineSeat.WinForms;
 
@@ -13,19 +13,50 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        CineSeatTheme.ApplyGlobalLookAndFeel();
 
-        BonusSkins.Register();
-        WindowsFormsSettings.ForceDirectXPaint();
-        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXICompact);
+        string dbPath = ResolveDatabasePath();
+        string connectionString = $"Data Source={dbPath}";
 
-        // Geçici başlangıç formu — ana sayfa tasarımı sonraki adımda kurulacaktır.
-        using var startupForm = new XtraForm
+        var services = new ServiceCollection();
+        services.AddCineSeatInfrastructure(connectionString);
+        services.AddScoped<MainForm>();
+
+        using ServiceProvider serviceProvider = services.BuildServiceProvider();
+
+        try
         {
-            Text = "CineSeat – Sinema Bilet Satış ve Koltuk Takip Sistemi",
-            StartPosition = FormStartPosition.CenterScreen,
-            ClientSize = new Size(1280, 760)
-        };
+            InitializeDatabase(serviceProvider);
 
-        System.Windows.Forms.Application.Run(startupForm);
+            using IServiceScope mainScope = serviceProvider.CreateScope();
+            MainForm mainForm = mainScope.ServiceProvider.GetRequiredService<MainForm>();
+            System.Windows.Forms.Application.Run(mainForm);
+        }
+        catch (Exception ex)
+        {
+            XtraMessageBox.Show(
+                $"Uygulama başlatılırken beklenmeyen bir hata oluştu:\n{ex.Message}",
+                "CineSeat – Başlatma Hatası",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private static void InitializeDatabase(IServiceProvider serviceProvider)
+    {
+        using IServiceScope initScope = serviceProvider.CreateScope();
+        CineSeatDbContext dbContext = initScope.ServiceProvider.GetRequiredService<CineSeatDbContext>();
+        dbContext.Database.EnsureCreatedAsync().GetAwaiter().GetResult();
+        DatabaseSeeder.SeedAsync(dbContext).GetAwaiter().GetResult();
+    }
+
+    private static string ResolveDatabasePath()
+    {
+        string appDataDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CineSeat");
+
+        Directory.CreateDirectory(appDataDirectory);
+        return Path.Combine(appDataDirectory, "cineseat.db");
     }
 }
