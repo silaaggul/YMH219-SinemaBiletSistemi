@@ -2,6 +2,7 @@ using System.Drawing;
 using CineSeat.Application.DTOs;
 using CineSeat.Application.Interfaces;
 using CineSeat.WinForms.Controls;
+using CineSeat.WinForms.Services;
 using CineSeat.WinForms.Theme;
 using DevExpress.Utils;
 using DevExpress.Utils.Layout;
@@ -12,14 +13,19 @@ namespace CineSeat.WinForms.Forms;
 
 public sealed class MainForm : XtraForm
 {
-    private readonly IFilmService _filmService;
+    private readonly ScopedServiceRunner _runner;
+    private readonly PanelControl _contentHost;
     private readonly HomeViewControl _homeView;
     private readonly Dictionary<string, SimpleButton> _navButtons = new(StringComparer.Ordinal);
+
+    private MoviesViewControl? _moviesView;
+    private Control? _currentView;
+    private Control? _transientView;
     private string _activeSection = "Ana Sayfa";
 
-    public MainForm(IFilmService filmService)
+    public MainForm(ScopedServiceRunner runner)
     {
-        _filmService = filmService ?? throw new ArgumentNullException(nameof(filmService));
+        _runner = runner ?? throw new ArgumentNullException(nameof(runner));
 
         Text = "CineSeat – Sinema Bilet Satış ve Koltuk Takip Sistemi";
         StartPosition = FormStartPosition.CenterScreen;
@@ -36,26 +42,165 @@ public sealed class MainForm : XtraForm
 
         PanelControl topNavbar = BuildTopNavbar();
 
-        var contentHost = new PanelControl
+        _contentHost = new PanelControl
         {
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyles.NoBorder
         };
-        contentHost.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
-        contentHost.Appearance.Options.UseBackColor = true;
+        _contentHost.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
+        _contentHost.Appearance.Options.UseBackColor = true;
 
         _homeView = new HomeViewControl();
-        _homeView.FilmTicketRequested += OnFilmTicketRequested;
-        _homeView.ExploreFilmsRequested += (_, _) => ShowUpcomingModuleMessage(
-            "Filmler",
-            "Tüm Filmler kataloğu ve tür filtreleme ekranı bir sonraki aşamada eklenecektir.");
+        _homeView.FilmTicketRequested += (_, film) => Navigate(() => OpenFilmDetailAsync(film.Id));
+        _homeView.ExploreFilmsRequested += (_, _) => Navigate(() => ShowMoviesAsync("Filmler"));
 
-        contentHost.Controls.Add(_homeView);
-
-        Controls.Add(contentHost);
+        Controls.Add(_contentHost);
         Controls.Add(topNavbar);
 
+        ShowView(_homeView, transient: false);
         Shown += OnMainFormShown;
+    }
+
+    private async void OnMainFormShown(object? sender, EventArgs e)
+    {
+        try
+        {
+            UseWaitCursor = true;
+            await _runner.RunAsync<IFilmService>(service => _homeView.LoadFeaturedFilmsAsync(service));
+        }
+        catch (Exception ex)
+        {
+            ShowError("Veri Yükleme Hatası", $"Öne çıkan filmler yüklenirken bir hata oluştu:\n{ex.Message}");
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+    }
+
+    private async void Navigate(Func<Task> navigation)
+    {
+        try
+        {
+            UseWaitCursor = true;
+            await navigation();
+        }
+        catch (Exception ex)
+        {
+            ShowError("Sayfa Yüklenemedi", $"Sayfa açılırken bir hata oluştu:\n{ex.Message}");
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+    }
+
+    private void ShowHome()
+    {
+        SetActiveNavTab("Ana Sayfa");
+        ShowView(_homeView, transient: false);
+    }
+
+    private async Task ShowMoviesAsync(string activeSection)
+    {
+        if (_moviesView is null)
+        {
+            _moviesView = new MoviesViewControl(_runner);
+            _moviesView.FilmSelected += (_, film) => Navigate(() => OpenFilmDetailAsync(film.Id));
+        }
+
+        await _moviesView.LoadAsync();
+        SetActiveNavTab(activeSection);
+        ShowView(_moviesView, transient: false);
+    }
+
+    private async Task OpenFilmDetailAsync(int filmId)
+    {
+        FilmDetailDto film = await _runner.RunAsync<IFilmService, FilmDetailDto>(
+            service => service.GetFilmDetailAsync(filmId));
+
+        var detailView = new FilmDetailViewControl(film);
+        detailView.BackRequested += (_, _) => Navigate(() => ShowMoviesAsync("Filmler"));
+        detailView.ScreeningSelected += (_, screening) => Navigate(() => OpenSeatSelectionAsync(screening));
+
+        SetActiveNavTab("Filmler");
+        ShowView(detailView, transient: true);
+    }
+
+    private async Task OpenSeatSelectionAsync(ScreeningSummaryDto screening)
+    {
+        var seatView = new SeatSelectionViewControl(_runner, screening);
+        seatView.BackRequested += (_, filmId) => Navigate(() => OpenFilmDetailAsync(filmId));
+
+        try
+        {
+            await seatView.LoadAsync();
+        }
+        catch
+        {
+            seatView.Dispose();
+            throw;
+        }
+
+        SetActiveNavTab("Seanslar");
+        ShowView(seatView, transient: true);
+    }
+
+    private void ShowView(Control view, bool transient)
+    {
+        _contentHost.SuspendLayout();
+
+        if (_currentView is not null)
+        {
+            _contentHost.Controls.Remove(_currentView);
+            if (ReferenceEquals(_currentView, _transientView))
+            {
+                _currentView.Dispose();
+            }
+        }
+
+        view.Dock = DockStyle.Fill;
+        _contentHost.Controls.Add(view);
+        _currentView = view;
+        _transientView = transient ? view : null;
+
+        _contentHost.ResumeLayout(performLayout: true);
+    }
+
+    private void HandleNavigationClick(string sectionName)
+    {
+        switch (sectionName)
+        {
+            case "Ana Sayfa":
+                ShowHome();
+                break;
+
+            case "Filmler":
+            case "Seanslar":
+                Navigate(() => ShowMoviesAsync(sectionName));
+                break;
+
+            case "Biletlerim":
+                ShowUpcomingModuleMessage(
+                    sectionName,
+                    "PNR kodu veya e-posta ile satın alınmış biletleri görüntüleme ekranı sonraki aşamada eklenecektir.");
+                break;
+
+            case "Hakkında":
+                ShowUpcomingModuleMessage(
+                    sectionName,
+                    "CineSeat salon teknolojileri (IMAX Laser, Dolby Atmos, Gold Class VIP) tanıtım ekranı sonraki aşamada eklenecektir.");
+                break;
+        }
+    }
+
+    private void SetActiveNavTab(string sectionName)
+    {
+        _activeSection = sectionName;
+        foreach ((string key, SimpleButton button) in _navButtons)
+        {
+            CineSeatTheme.StyleNavButton(button, key == sectionName);
+        }
     }
 
     private PanelControl BuildTopNavbar()
@@ -84,11 +229,10 @@ public sealed class MainForm : XtraForm
             BackColor = CineSeatTheme.HeaderBackground
         };
         layout.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));
-        layout.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));  // 0: Logo
-        layout.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));  // 1: Orta menü
-        layout.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));  // 2: Sağ butonlar
+        layout.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));
+        layout.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
+        layout.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));
 
-        // Sol: CineSeat marka logosu
         var brandLabel = new LabelControl
         {
             AutoSizeMode = LabelAutoSizeMode.Horizontal,
@@ -100,9 +244,8 @@ public sealed class MainForm : XtraForm
         };
         brandLabel.Appearance.Font = CineSeatTheme.CreateFont(14.5f, FontStyle.Bold);
         brandLabel.Appearance.Options.UseFont = true;
-        brandLabel.Click += (_, _) => SetActiveNavTab("Ana Sayfa");
+        brandLabel.Click += (_, _) => ShowHome();
 
-        // Orta: Metin boyutuna göre otomatik genişleyen navigasyon butonları
         var navFlow = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -145,7 +288,6 @@ public sealed class MainForm : XtraForm
         centerHost.Controls.Add(navFlow);
         centerHost.SetCell(navFlow, 0, 1);
 
-        // Sağ: Giriş Yap ve Üye Ol butonları (otomatik ölçümlü, kesilmez)
         var rightFlow = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -156,32 +298,14 @@ public sealed class MainForm : XtraForm
             Margin = new Padding(20, 0, 0, 0)
         };
 
-        var loginButton = new SimpleButton
-        {
-            Text = "Giriş Yap",
-            Margin = new Padding(0, 0, 10, 0)
-        };
-        CineSeatTheme.StyleSecondaryOutlineButton(
-            loginButton,
-            fontSize: 9f,
-            cornerRadius: 17,
-            horizontalPadding: 18,
-            minHeight: 35);
+        var loginButton = new SimpleButton { Text = "Giriş Yap", Margin = new Padding(0, 0, 10, 0) };
+        CineSeatTheme.StyleSecondaryOutlineButton(loginButton, 9f, 17, 18, 35);
         loginButton.Click += (_, _) => ShowUpcomingModuleMessage(
             "Giriş Yap",
             "Müşteri giriş ekranı sonraki aşamada eklenecektir.");
 
-        var registerButton = new SimpleButton
-        {
-            Text = "Üye Ol",
-            Margin = new Padding(0)
-        };
-        CineSeatTheme.StylePrimaryGoldButton(
-            registerButton,
-            fontSize: 9f,
-            cornerRadius: 17,
-            horizontalPadding: 20,
-            minHeight: 35);
+        var registerButton = new SimpleButton { Text = "Üye Ol", Margin = new Padding(0) };
+        CineSeatTheme.StylePrimaryGoldButton(registerButton, 9f, 17, 20, 35);
         registerButton.Click += (_, _) => ShowUpcomingModuleMessage(
             "Üye Ol",
             "Müşteri üyelik ve hızlı bilet profili ekranı sonraki aşamada eklenecektir.");
@@ -200,79 +324,6 @@ public sealed class MainForm : XtraForm
         return navbar;
     }
 
-    private async void OnMainFormShown(object? sender, EventArgs e)
-    {
-        try
-        {
-            UseWaitCursor = true;
-            await _homeView.LoadFeaturedFilmsAsync(_filmService);
-        }
-        catch (Exception ex)
-        {
-            XtraMessageBox.Show(
-                this,
-                $"Öne çıkan filmler yüklenirken bir hata oluştu:\n{ex.Message}",
-                "CineSeat – Veri Yükleme Hatası",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-        }
-        finally
-        {
-            UseWaitCursor = false;
-        }
-    }
-
-    private void HandleNavigationClick(string sectionName)
-    {
-        if (sectionName == "Ana Sayfa")
-        {
-            SetActiveNavTab("Ana Sayfa");
-            return;
-        }
-
-        string description = sectionName switch
-        {
-            "Filmler" => "Tüm Filmler ekranı (14+ film, arama ve tür filtreleme) sonraki aşamada eklenecektir.",
-            "Seanslar" => "Aktif Seanslar ve Salon Programı ekranı sonraki aşamada eklenecektir.",
-            "Biletlerim" => "PNR kodu veya e-posta ile satın alınmış biletleri görüntüleme ekranı sonraki aşamada eklenecektir.",
-            "Hakkında" => "CineSeat salon teknolojileri (IMAX Laser, Dolby Atmos, Gold Class VIP) tanıtım ekranı sonraki aşamada eklenecektir.",
-            _ => "Bu modül sonraki geliştirme aşamasında eklenecektir."
-        };
-
-        ShowUpcomingModuleMessage(sectionName, description);
-    }
-
-    private void SetActiveNavTab(string sectionName)
-    {
-        _activeSection = sectionName;
-        foreach ((string key, SimpleButton button) in _navButtons)
-        {
-            CineSeatTheme.StyleNavButton(button, key == sectionName);
-        }
-    }
-
-    private void OnFilmTicketRequested(object? sender, FilmSummaryDto film)
-    {
-        string hallInfo = string.IsNullOrWhiteSpace(film.PrimaryHallName)
-            ? "Salon bilgisi seans ekranında seçilecektir"
-            : film.PrimaryHallName;
-
-        string subtitleLine = string.IsNullOrWhiteSpace(film.Subtitle)
-            ? string.Empty
-            : $" ({film.Subtitle})";
-
-        XtraMessageBox.Show(
-            this,
-            $"Seçilen Film: {film.Title}{subtitleLine}\n"
-            + $"IMDb Puanı: ★ {film.ImdbRating:0.0}  •  Süre: {film.FormattedDuration}\n"
-            + $"Tür: {film.Genres}\n"
-            + $"Salon: {hallInfo}\n\n"
-            + "Film Detay, Seans Saati ve 60 Koltuklu Salon Seçimi ekranı bir sonraki adımda bu butona bağlanacaktır.",
-            "CineSeat – Bilet Al",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
-    }
-
     private void ShowUpcomingModuleMessage(string title, string message)
     {
         XtraMessageBox.Show(
@@ -281,5 +332,15 @@ public sealed class MainForm : XtraForm
             $"CineSeat – {title}",
             MessageBoxButtons.OK,
             MessageBoxIcon.Information);
+    }
+
+    private void ShowError(string title, string message)
+    {
+        XtraMessageBox.Show(
+            this,
+            message,
+            $"CineSeat – {title}",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Error);
     }
 }

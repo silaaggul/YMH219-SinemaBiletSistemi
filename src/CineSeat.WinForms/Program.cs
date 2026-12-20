@@ -1,6 +1,7 @@
 using CineSeat.Infrastructure;
 using CineSeat.Infrastructure.Persistence;
 using CineSeat.WinForms.Forms;
+using CineSeat.WinForms.Services;
 using CineSeat.WinForms.Theme;
 using DevExpress.XtraEditors;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +21,7 @@ internal static class Program
 
         var services = new ServiceCollection();
         services.AddCineSeatInfrastructure(connectionString);
+        services.AddSingleton<ScopedServiceRunner>();
         services.AddScoped<MainForm>();
 
         using ServiceProvider serviceProvider = services.BuildServiceProvider();

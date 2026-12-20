@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Globalization;
 using CineSeat.Application.DTOs;
 using DevExpress.LookAndFeel;
 using DevExpress.UserSkins;
@@ -37,6 +38,92 @@ public static class CineSeatTheme
         WindowsFormsSettings.AllowAutoScale = DefaultBoolean.True;
         WindowsFormsSettings.ScrollUIMode = ScrollUIMode.Fluent;
         UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Darkness);
+    }
+
+    public static string FormatPrice(decimal amount)
+    {
+        CultureInfo tr = CultureInfo.GetCultureInfo("tr-TR");
+        string text = amount % 1m == 0m ? amount.ToString("0", tr) : amount.ToString("0.00", tr);
+        return $"{text} ₺";
+    }
+
+    public static LabelControl CreateLabel(
+        string text,
+        float fontSize,
+        Color color,
+        FontStyle style = FontStyle.Regular,
+        HorzAlignment align = HorzAlignment.Near,
+        bool wrap = false,
+        bool html = false)
+    {
+        var label = new LabelControl { Text = text, AllowHtmlString = html };
+        label.Appearance.Font = CreateFont(fontSize, style);
+        label.Appearance.ForeColor = color;
+        label.Appearance.TextOptions.HAlignment = align;
+        label.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        label.Appearance.Options.UseFont = true;
+        label.Appearance.Options.UseForeColor = true;
+        label.Appearance.Options.UseTextOptions = true;
+
+        if (wrap)
+        {
+            label.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            label.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        }
+
+        return label;
+    }
+
+    public static PanelControl CreateChip(
+        string htmlText,
+        string plainText,
+        Color foreColor,
+        Color borderColor,
+        Color backColor,
+        float fontSize = 8.5f,
+        FontStyle style = FontStyle.Bold)
+    {
+        LabelControl label = CreateLabel(htmlText, fontSize, foreColor, style, html: true);
+
+        using Font font = CreateFont(fontSize, style);
+        Size textSize = TextRenderer.MeasureText(plainText, font);
+
+        var panel = new PanelControl
+        {
+            BorderStyle = BorderStyles.NoBorder,
+            Size = new Size(textSize.Width + 30, textSize.Height + 14),
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        panel.Appearance.BackColor = backColor;
+        panel.Appearance.Options.UseBackColor = true;
+
+        label.Location = new Point(15, 7);
+        panel.Controls.Add(label);
+
+        panel.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using GraphicsPath path = CreateRoundedRectanglePath(
+                new Rectangle(0, 0, panel.Width - 1, panel.Height - 1), 9);
+            using var pen = new Pen(borderColor, 1f);
+            e.Graphics.DrawPath(pen, path);
+        };
+        AttachRoundedRegion(panel, 9);
+        return panel;
+    }
+
+    public static PanelControl CreateDivider()
+    {
+        var divider = new PanelControl
+        {
+            Dock = DockStyle.Fill,
+            Height = 1,
+            BorderStyle = BorderStyles.NoBorder,
+            Margin = new Padding(0, 12, 0, 12)
+        };
+        divider.Appearance.BackColor = BorderSubtle;
+        divider.Appearance.Options.UseBackColor = true;
+        return divider;
     }
 
     public static Font CreateFont(float size, FontStyle style = FontStyle.Regular)
