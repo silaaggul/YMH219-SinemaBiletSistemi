@@ -63,25 +63,48 @@ public sealed class ScrollablePage : XtraScrollableControl
         Dock = DockStyle.Fill;
         BackColor = CineSeatTheme.BackgroundPrimary;
         AutoScroll = true;
+        AutoScrollMargin = Size.Empty;
 
         Content = new TablePanel
         {
             Location = Point.Empty,
             BackColor = CineSeatTheme.BackgroundPrimary,
             AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = Padding.Empty,
+            Margin = Padding.Empty
         };
         Content.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
         Controls.Add(Content);
 
         SizeChanged += (_, _) => SyncWidth();
         HandleCreated += (_, _) => SyncWidth();
+        Content.SizeChanged += (_, _) => ClampScrollHeight();
     }
 
     public void AddRow(Control control)
     {
         control.Dock = DockStyle.Fill;
         Content.AddAutoRow(control);
+        ClampScrollHeight();
+    }
+
+    public void ClampScrollHeight(int bottomPadding = 16)
+    {
+        int maxBottom = 0;
+        foreach (Control child in Content.Controls)
+        {
+            if (child.Visible && child.Bottom > maxBottom)
+            {
+                maxBottom = child.Bottom;
+            }
+        }
+
+        int finalHeight = Math.Max(maxBottom, Content.Height);
+        if (finalHeight > 0)
+        {
+            AutoScrollMinSize = new Size(0, finalHeight + bottomPadding);
+        }
     }
 
     private void SyncWidth()
@@ -93,14 +116,15 @@ public sealed class ScrollablePage : XtraScrollableControl
         }
 
         int target = Math.Max(viewport - SystemInformation.VerticalScrollBarWidth - 2, 720);
-        if (Content.Width == target)
+        if (Content.Width != target)
         {
-            return;
+            Content.MinimumSize = Size.Empty;
+            Content.MaximumSize = new Size(target, 0);
+            Content.MinimumSize = new Size(target, 0);
+            Content.Width = target;
         }
 
-        Content.MinimumSize = Size.Empty;
-        Content.MaximumSize = new Size(target, 0);
-        Content.MinimumSize = new Size(target, 0);
-        Content.Width = target;
+        Content.PerformLayout();
+        ClampScrollHeight();
     }
 }

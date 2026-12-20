@@ -34,12 +34,13 @@ public sealed class SeatSelectionViewControl : XtraUserControl
     private static readonly Color SummaryDividerColor = Color.FromArgb(25, 34, 52);
 
     private readonly ScopedServiceRunner _runner;
-    private readonly ScreeningSummaryDto _screening;
-    private readonly ScrollablePage _page = new();
+    private readonly bool _embeddedMode;
+    private readonly ScrollablePage? _page;
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CinemaSeatBox> _seatBoxes = new(StringComparer.Ordinal);
     private readonly ToolTip _seatToolTip = new();
 
+    private ScreeningSummaryDto? _screening;
     private ScreeningSeatMapDto? _map;
     private TicketType _ticketType = TicketType.Standard;
     private bool _isBusy;
@@ -55,29 +56,63 @@ public sealed class SeatSelectionViewControl : XtraUserControl
     private LabelControl _totalValue = null!;
     private LabelControl _fullTitleLabel = null!;
     private LabelControl _fullSubtitleLabel = null!;
+    private TablePanel _fullCardStack = null!;
     private LabelControl _studentTitleLabel = null!;
     private LabelControl _studentSubtitleLabel = null!;
+    private TablePanel _studentCardStack = null!;
     private PanelControl _fullCard = null!;
     private PanelControl _studentCard = null!;
     private SimpleButton _payButton = null!;
 
     public event EventHandler<int>? BackRequested;
 
-    public SeatSelectionViewControl(ScopedServiceRunner runner, ScreeningSummaryDto screening)
+    public event EventHandler? BookingCompleted;
+
+    public SeatSelectionViewControl(
+        ScopedServiceRunner runner,
+        ScreeningSummaryDto? screening = null,
+        bool embeddedMode = false)
     {
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
-        _screening = screening ?? throw new ArgumentNullException(nameof(screening));
+        _screening = screening;
+        _embeddedMode = embeddedMode;
 
-        Dock = DockStyle.Fill;
         BackColor = CineSeatTheme.BackgroundPrimary;
 
-        _page.AddRow(BuildTopBackBar());
-        _page.AddRow(BuildMainArea());
-        Controls.Add(_page);
+        if (_embeddedMode)
+        {
+            Dock = DockStyle.Fill;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+            PanelControl mainArea = BuildMainArea();
+            mainArea.Dock = DockStyle.Fill;
+            Controls.Add(mainArea);
+        }
+        else
+        {
+            Dock = DockStyle.Fill;
+            _page = new ScrollablePage();
+            _page.AddRow(BuildTopBackBar());
+            _page.AddRow(BuildMainArea());
+            Controls.Add(_page);
+        }
+    }
+
+    public async Task LoadScreeningAsync(ScreeningSummaryDto screening)
+    {
+        _screening = screening ?? throw new ArgumentNullException(nameof(screening));
+        _selected.Clear();
+        await LoadAsync();
     }
 
     public async Task LoadAsync()
     {
+        if (_screening is null)
+        {
+            return;
+        }
+
         ScreeningSeatMapDto map = await _runner.RunAsync<IScreeningService, ScreeningSeatMapDto>(
             service => service.GetScreeningSeatMapAsync(_screening.ScreeningId));
         Bind(map);
@@ -99,7 +134,13 @@ public sealed class SeatSelectionViewControl : XtraUserControl
 
         var backButton = new SimpleButton { Text = "←  Seans Seçimine Dön" };
         CineSeatTheme.StyleSecondaryOutlineButton(backButton, 8.8f, 15, 15, 32);
-        backButton.Click += (_, _) => BackRequested?.Invoke(this, _screening.FilmId);
+        backButton.Click += (_, _) =>
+        {
+            if (_screening is not null)
+            {
+                BackRequested?.Invoke(this, _screening.FilmId);
+            }
+        };
 
         bar.Controls.Add(backButton);
         return bar;
@@ -112,7 +153,9 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             BorderStyle = BorderStyles.NoBorder,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(40, 8, 40, 36)
+            Padding = _embeddedMode
+                ? new Padding(52, 8, 52, 44)
+                : new Padding(40, 8, 40, 36)
         };
         area.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         area.Appearance.Options.UseBackColor = true;
@@ -126,9 +169,10 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         };
         table.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));
         table.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
-        table.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Absolute, 402f));
+        table.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Absolute, 428f));
 
         TablePanel seatArea = BuildSeatArea();
+        seatArea.Dock = DockStyle.Top;
         seatArea.Margin = new Padding(0, 0, 28, 0);
         PanelControl summary = BuildSummaryCard();
 
@@ -145,31 +189,37 @@ public sealed class SeatSelectionViewControl : XtraUserControl
     {
         var area = new TablePanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = CineSeatTheme.BackgroundPrimary
         };
         area.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
 
-        // Kavisli mavi neon parlama + S İ N E M A  P E R D E S İ
+        // Satır 0: Sabit 96px yükseklikli ayrı perde satırı (A sırasının tam üstünde ortalanır)
         var screenCanvas = new ScreenStageCanvas
         {
             Dock = DockStyle.Fill,
-            Height = 86
+            MinimumSize = new Size(320, 88),
+            Height = 88,
+            Margin = new Padding(0, 0, 0, 8)
         };
-        area.AddAutoRow(screenCanvas, new Padding(0, 4, 0, 16));
+        area.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Absolute, 96f));
+        area.Controls.Add(screenCanvas);
+        area.SetCell(screenCanvas, 0, 0);
+        area.SetRowSpan(screenCanvas, 1);
+        area.SetColumnSpan(screenCanvas, 1);
 
-        // 60 Koltuk ızgarası (ortalanır)
+        // Satır 1: 60 Koltuk ızgarası (perdenin hemen altında ortalanır)
         _seatGridHost = new PanelControl
         {
             BorderStyle = BorderStyles.NoBorder,
             Anchor = AnchorStyles.None,
-            Size = new Size(480, 290)
+            Size = new Size(516, 286)
         };
         _seatGridHost.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         _seatGridHost.Appearance.Options.UseBackColor = true;
-        area.AddAutoRow(_seatGridHost);
+        area.AddAutoRow(_seatGridHost, new Padding(0, 6, 0, 0));
 
         var seatDivider = new PanelControl
         {
@@ -263,10 +313,11 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         var typeOuterBox = new PanelControl
         {
             Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            AutoSize = false,
+            Height = 88,
+            MinimumSize = new Size(0, 88),
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(4)
+            Padding = new Padding(5)
         };
         typeOuterBox.Appearance.BackColor = Color.FromArgb(11, 16, 27);
         typeOuterBox.Appearance.Options.UseBackColor = true;
@@ -283,11 +334,9 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         var typesGrid = new TablePanel
         {
             Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = Color.FromArgb(11, 16, 27)
         };
-        typesGrid.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));
+        typesGrid.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Relative, 1f));
         typesGrid.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
         typesGrid.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
 
@@ -295,12 +344,14 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             TicketType.Standard,
             "Tam Bilet",
             "Standart Tarife",
+            out _fullCardStack,
             out _fullTitleLabel,
             out _fullSubtitleLabel);
         _studentCard = CreateTicketTypeCard(
             TicketType.Student,
             "Öğrenci",
             "%25 İndirimli",
+            out _studentCardStack,
             out _studentTitleLabel,
             out _studentSubtitleLabel);
 
@@ -319,7 +370,7 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         stack.AddAutoRow(CreateSummaryDivider());
 
         // Seçilen Koltuklar
-        stack.AddAutoRow(CineSeatTheme.CreateLabel("Seçilen Koltuklar", 8.8f, CineSeatTheme.TextSecondary));
+        stack.AddAutoRow(CineSeatTheme.CreateLabel("Seçilen Koltuklar", 8.8f, CineSeatTheme.TextSecondary), new Padding(0, 4, 0, 0));
         _seatsValue = CineSeatTheme.CreateLabel(
             "Henüz koltuk seçilmedi",
             9.2f,
@@ -327,26 +378,59 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             FontStyle.Italic,
             wrap: true);
         _seatsValue.Dock = DockStyle.Fill;
-        stack.AddAutoRow(_seatsValue, new Padding(0, 6, 0, 4));
+        stack.AddAutoRow(_seatsValue, new Padding(0, 8, 0, 8));
 
         stack.AddAutoRow(CreateSummaryDivider());
 
-        // Toplam Tutar
-        var totalRow = CreateSummaryTwoColRow();
+        // Toplam Tutar kutusu (sabit 66px yüksekliğinde ferah kutu, Ödemeye Geç butonuyla çakışmaz)
+        var totalBox = new PanelControl
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            Height = 66,
+            MinimumSize = new Size(0, 66),
+            BorderStyle = BorderStyles.NoBorder,
+            Padding = new Padding(18, 12, 18, 12)
+        };
+        totalBox.Appearance.BackColor = Color.FromArgb(11, 16, 27);
+        totalBox.Appearance.Options.UseBackColor = true;
+        totalBox.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(
+                new Rectangle(0, 0, totalBox.Width - 1, totalBox.Height - 1), 12);
+            using var pen = new Pen(Color.FromArgb(40, 55, 84), 1.2f);
+            e.Graphics.DrawPath(pen, path);
+        };
+        CineSeatTheme.AttachRoundedRegion(totalBox, 12);
+
+        var totalRow = new TablePanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.FromArgb(11, 16, 27)
+        };
+        totalRow.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Relative, 1f));
+        totalRow.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
+        totalRow.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));
+
         LabelControl totalCaption = CineSeatTheme.CreateLabel("Toplam Tutar", 10.5f, CineSeatTheme.TextPrimary, FontStyle.Bold);
+        totalCaption.Anchor = AnchorStyles.Left;
         _totalValue = CineSeatTheme.CreateLabel(
             CineSeatTheme.FormatPrice(0m),
-            20f,
+            19f,
             CineSeatTheme.GoldPrimary,
             FontStyle.Bold,
             HorzAlignment.Far);
+        _totalValue.AutoSizeMode = LabelAutoSizeMode.Horizontal;
         _totalValue.Anchor = AnchorStyles.Right;
 
         totalRow.Controls.Add(totalCaption);
         totalRow.SetCell(totalCaption, 0, 0);
         totalRow.Controls.Add(_totalValue);
         totalRow.SetCell(_totalValue, 0, 1);
-        stack.AddAutoRow(totalRow, new Padding(0, 0, 0, 16));
+        totalBox.Controls.Add(totalRow);
+
+        stack.AddAutoRow(totalBox, new Padding(0, 6, 0, 18));
 
         // Ödemeye Geç › butonu
         _payButton = new SimpleButton
@@ -491,25 +575,36 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         TicketType type,
         string title,
         string subtitle,
+        out TablePanel innerStack,
         out LabelControl titleLabel,
         out LabelControl subtitleLabel)
     {
         var card = new PanelControl
         {
             Dock = DockStyle.Fill,
-            Height = 56,
-            BorderStyle = BorderStyles.NoBorder
+            AutoSize = false,
+            Height = 76,
+            MinimumSize = new Size(0, 76),
+            BorderStyle = BorderStyles.NoBorder,
+            Padding = new Padding(14, 12, 10, 10)
         };
         card.Appearance.Options.UseBackColor = true;
 
-        titleLabel = CineSeatTheme.CreateLabel(title, 9.2f, CineSeatTheme.TextPrimary, FontStyle.Bold);
-        titleLabel.Location = new Point(12, 10);
+        innerStack = new TablePanel
+        {
+            Dock = DockStyle.Fill
+        };
+        innerStack.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
 
-        subtitleLabel = CineSeatTheme.CreateLabel(subtitle, 7.8f, CineSeatTheme.TextSecondary);
-        subtitleLabel.Location = new Point(12, 31);
+        titleLabel = CineSeatTheme.CreateLabel(title, 9.5f, CineSeatTheme.TextPrimary, FontStyle.Bold);
+        titleLabel.Dock = DockStyle.Fill;
 
-        card.Controls.Add(titleLabel);
-        card.Controls.Add(subtitleLabel);
+        subtitleLabel = CineSeatTheme.CreateLabel(subtitle, 8.2f, CineSeatTheme.TextSecondary);
+        subtitleLabel.Dock = DockStyle.Fill;
+
+        innerStack.AddAutoRow(titleLabel, new Padding(0, 0, 0, 6));
+        innerStack.AddAutoRow(subtitleLabel);
+        card.Controls.Add(innerStack);
 
         card.Paint += (_, e) =>
         {
@@ -533,10 +628,11 @@ public sealed class SeatSelectionViewControl : XtraUserControl
     private void RefreshTicketTypeCards()
     {
         bool isFull = _ticketType == TicketType.Standard;
+        Color activeBg = Color.FromArgb(56, 45, 24);
+        Color inactiveBg = Color.FromArgb(11, 16, 27);
 
-        _fullCard.Appearance.BackColor = isFull
-            ? Color.FromArgb(56, 45, 24)
-            : Color.FromArgb(11, 16, 27);
+        _fullCard.Appearance.BackColor = isFull ? activeBg : inactiveBg;
+        _fullCardStack.BackColor = isFull ? activeBg : inactiveBg;
         _fullTitleLabel.Appearance.ForeColor = isFull
             ? CineSeatTheme.GoldPrimary
             : CineSeatTheme.TextPrimary;
@@ -544,9 +640,8 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             ? Color.FromArgb(203, 213, 225)
             : CineSeatTheme.TextMuted;
 
-        _studentCard.Appearance.BackColor = !isFull
-            ? Color.FromArgb(56, 45, 24)
-            : Color.FromArgb(11, 16, 27);
+        _studentCard.Appearance.BackColor = !isFull ? activeBg : inactiveBg;
+        _studentCardStack.BackColor = !isFull ? activeBg : inactiveBg;
         _studentTitleLabel.Appearance.ForeColor = !isFull
             ? CineSeatTheme.GoldPrimary
             : CineSeatTheme.TextPrimary;
@@ -623,8 +718,10 @@ public sealed class SeatSelectionViewControl : XtraUserControl
                 {
                     Location = new Point(x, y),
                     Size = new Size(SeatWidth, SeatHeight),
+                    Tag = seat.SeatCode,
                     IsSelected = _selected.Contains(seat.SeatCode)
                 };
+                ApplySeatBoxVisualProperties(box);
                 UpdateSeatTooltip(box);
 
                 if (!seat.IsBooked)
@@ -638,6 +735,8 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         }
 
         _seatGridHost.ResumeLayout(performLayout: true);
+        _seatGridHost.Invalidate(true);
+        _seatGridHost.Update();
     }
 
     private void UpdateSeatTooltip(CinemaSeatBox box)
@@ -733,6 +832,36 @@ public sealed class SeatSelectionViewControl : XtraUserControl
 
     // ------------------------------------------------------------------ Etkileşim
 
+    private static void ApplySeatBoxVisualProperties(CinemaSeatBox box)
+    {
+        SeatMapItemDto seat = box.Seat;
+        box.Tag = seat.SeatCode;
+        box.Enabled = !seat.IsBooked;
+
+        if (seat.IsBooked)
+        {
+            box.BackColor = Color.FromArgb(18, 23, 35);
+            box.ForeColor = Color.FromArgb(51, 65, 85);
+        }
+        else if (box.IsSelected)
+        {
+            box.BackColor = CineSeatTheme.GoldPrimary;
+            box.ForeColor = CineSeatTheme.BackgroundPrimary;
+        }
+        else if (seat.Category == SeatCategory.Vip)
+        {
+            box.BackColor = Color.FromArgb(43, 29, 18);
+            box.ForeColor = Color.FromArgb(253, 230, 138);
+        }
+        else
+        {
+            box.BackColor = Color.FromArgb(19, 35, 71);
+            box.ForeColor = Color.FromArgb(248, 250, 252);
+        }
+
+        box.Invalidate();
+    }
+
     private void ToggleSeat(SeatMapItemDto seat)
     {
         if (_isBusy || seat.IsBooked)
@@ -749,7 +878,7 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         if (_seatBoxes.TryGetValue(seat.SeatCode, out CinemaSeatBox? box))
         {
             box.IsSelected = nowSelected;
-            box.Invalidate();
+            ApplySeatBoxVisualProperties(box);
         }
 
         RefreshSummary();
@@ -870,6 +999,7 @@ public sealed class SeatSelectionViewControl : XtraUserControl
 
             _selected.Clear();
             await LoadAsync();
+            BookingCompleted?.Invoke(this, EventArgs.Empty);
 
             string lines = string.Join(
                 "\n",
@@ -1048,6 +1178,7 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
+            g.Clear(CineSeatTheme.BackgroundPrimary);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 

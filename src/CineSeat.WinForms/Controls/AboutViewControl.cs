@@ -20,7 +20,8 @@ public sealed class AboutViewControl : XtraUserControl
             BorderStyle = BorderStyles.NoBorder,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(28, 24, 28, 36)
+            Margin = Padding.Empty,
+            Padding = new Padding(28, 20, 28, 12)
         };
         container.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         container.Appearance.Options.UseBackColor = true;
@@ -41,6 +42,7 @@ public sealed class AboutViewControl : XtraUserControl
 
         container.Controls.Add(stack);
         _page.AddRow(container);
+        _page.ClampScrollHeight(16);
         Controls.Add(_page);
     }
 
@@ -186,8 +188,9 @@ public sealed class AboutViewControl : XtraUserControl
             ("CineSeat.Tests", "Doğrulama katmanı: Domain kuralları, bellek içi uygulama servisleri ve gerçek SQLite kısıtları için 20 xUnit testi.")
         };
 
-        foreach ((string layer, string description) in layers)
+        for (int i = 0; i < layers.Length; i++)
         {
+            (string layer, string description) = layers[i];
             LabelControl row = CineSeatTheme.CreateLabel(
                 $"<b><color=#F5B700>{layer}</color></b>  <color=#CBD5E1>— {description}</color>",
                 9.5f,
@@ -195,7 +198,7 @@ public sealed class AboutViewControl : XtraUserControl
                 wrap: true,
                 html: true);
             row.Dock = DockStyle.Fill;
-            stack.AddAutoRow(row, new Padding(0, 0, 0, 8));
+            stack.AddAutoRow(row, new Padding(0, 0, 0, i < layers.Length - 1 ? 8 : 0));
         }
 
         return card;
@@ -221,8 +224,9 @@ public sealed class AboutViewControl : XtraUserControl
             "Çift Satış Engeli: Hem Domain kuralı hem de SQLite filtrelenmiş unique index + UnitOfWork transaction korumasıyla aynı seans/koltuğun iki kez satılması engellenir."
         };
 
-        foreach (string feature in features)
+        for (int i = 0; i < features.Length; i++)
         {
+            string feature = features[i];
             LabelControl item = CineSeatTheme.CreateLabel(
                 $"<color=#F5B700>• </color><color=#CBD5E1>{feature}</color>",
                 9.5f,
@@ -230,7 +234,7 @@ public sealed class AboutViewControl : XtraUserControl
                 wrap: true,
                 html: true);
             item.Dock = DockStyle.Fill;
-            stack.AddAutoRow(item, new Padding(0, 0, 0, 8));
+            stack.AddAutoRow(item, new Padding(0, 0, 0, i < features.Length - 1 ? 8 : 0));
         }
 
         return card;

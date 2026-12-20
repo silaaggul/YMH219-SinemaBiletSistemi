@@ -121,31 +121,21 @@ public sealed class MainForm : XtraForm
         FilmDetailDto film = await _runner.RunAsync<IFilmService, FilmDetailDto>(
             service => service.GetFilmDetailAsync(filmId));
 
-        var detailView = new FilmDetailViewControl(film);
+        var detailView = new FilmDetailViewControl(_runner, film);
         detailView.BackRequested += (_, _) => Navigate(() => ShowMoviesAsync("Filmler"));
-        detailView.ScreeningSelected += (_, screening) => Navigate(() => OpenSeatSelectionAsync(screening));
-
-        SetActiveNavTab("Filmler");
-        ShowView(detailView, transient: true);
-    }
-
-    private async Task OpenSeatSelectionAsync(ScreeningSummaryDto screening)
-    {
-        var seatView = new SeatSelectionViewControl(_runner, screening);
-        seatView.BackRequested += (_, filmId) => Navigate(() => OpenFilmDetailAsync(filmId));
 
         try
         {
-            await seatView.LoadAsync();
+            await detailView.LoadInitialScreeningAsync();
         }
         catch
         {
-            seatView.Dispose();
+            detailView.Dispose();
             throw;
         }
 
-        SetActiveNavTab("Seanslar");
-        ShowView(seatView, transient: true);
+        SetActiveNavTab("Filmler");
+        ShowView(detailView, transient: true);
     }
 
     private void ShowView(Control view, bool transient)

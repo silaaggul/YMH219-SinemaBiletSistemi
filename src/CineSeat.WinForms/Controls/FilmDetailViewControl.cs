@@ -4,6 +4,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using CineSeat.Application.DTOs;
+using CineSeat.Application.Interfaces;
+using CineSeat.WinForms.Services;
 using CineSeat.WinForms.Theme;
 using DevExpress.LookAndFeel;
 using DevExpress.Utils;
@@ -20,12 +22,14 @@ public sealed class FilmDetailViewControl : XtraUserControl
     private static readonly Color CastTextColor = Color.FromArgb(203, 213, 225);
     private static readonly Color CinemaYellow = Color.FromArgb(245, 197, 24);
 
-    private readonly FilmDetailDto _film;
+    private readonly ScopedServiceRunner _runner;
     private readonly ScrollablePage _page = new();
     private readonly HeroBannerCanvas _heroCanvas;
     private readonly PanelControl _sessionsSection;
+    private readonly SeatSelectionViewControl? _seatSelectionView;
     private readonly List<SessionCardRefs> _sessionCards = new();
 
+    private FilmDetailDto _film;
     private Bitmap? _backdropBitmap;
     private Bitmap? _playBadgeBitmap;
     private int _selectedScreeningId;
@@ -49,19 +53,18 @@ public sealed class FilmDetailViewControl : XtraUserControl
 
     public event EventHandler? BackRequested;
 
-    public event EventHandler<ScreeningSummaryDto>? ScreeningSelected;
-
-    public FilmDetailViewControl(FilmDetailDto film)
+    public FilmDetailViewControl(ScopedServiceRunner runner, FilmDetailDto film)
     {
+        _runner = runner ?? throw new ArgumentNullException(nameof(runner));
         _film = film ?? throw new ArgumentNullException(nameof(film));
 
         Dock = DockStyle.Fill;
         BackColor = CineSeatTheme.BackgroundPrimary;
 
-        _selectedScreeningId = _film.Screenings
-            .FirstOrDefault(s => s.AvailableSeats > 0)?.ScreeningId
-            ?? _film.Screenings.FirstOrDefault()?.ScreeningId
-            ?? 0;
+        ScreeningSummaryDto? initialScreening = _film.Screenings
+            .FirstOrDefault(s => s.AvailableSeats > 0)
+            ?? _film.Screenings.FirstOrDefault();
+        _selectedScreeningId = initialScreening?.ScreeningId ?? 0;
 
         _backdropBitmap = CineSeatTheme.LoadFilmPoster(_film, isBackdrop: true);
         _playBadgeBitmap = CineSeatTheme.CreatePlayBadgeIcon(22);
@@ -72,7 +75,22 @@ public sealed class FilmDetailViewControl : XtraUserControl
         _page.AddRow(_heroCanvas);
         _page.AddRow(_sessionsSection);
 
+        if (initialScreening is not null)
+        {
+            _seatSelectionView = new SeatSelectionViewControl(_runner, initialScreening, embeddedMode: true);
+            _seatSelectionView.BookingCompleted += OnEmbeddedBookingCompleted;
+            _page.AddRow(_seatSelectionView);
+        }
+
         Controls.Add(_page);
+    }
+
+    public async Task LoadInitialScreeningAsync()
+    {
+        if (_seatSelectionView is not null)
+        {
+            await _seatSelectionView.LoadAsync();
+        }
     }
 
     private HeroBannerCanvas BuildHeroBanner()
@@ -237,20 +255,22 @@ public sealed class FilmDetailViewControl : XtraUserControl
         // Satır 2: Film Başlığı
         _titleLabel.MaximumSize = new Size(maxTextWidth + 60, 0);
         _titleLabel.Width = maxTextWidth + 60;
+        int titleHeight = _titleLabel.GetPreferredSize(new Size(maxTextWidth + 60, 0)).Height;
         _titleLabel.Location = new Point(left, y);
-        y += _titleLabel.PreferredSize.Height + 4;
+        y += titleHeight + 6;
 
         // Satır 3: Orijinal ad
         if (_subtitleLabel is not null)
         {
             _subtitleLabel.MaximumSize = new Size(maxTextWidth, 0);
             _subtitleLabel.Width = maxTextWidth;
+            int subHeight = _subtitleLabel.GetPreferredSize(new Size(maxTextWidth, 0)).Height;
             _subtitleLabel.Location = new Point(left, y);
-            y += _subtitleLabel.PreferredSize.Height + 12;
+            y += subHeight + 14;
         }
         else
         {
-            y += 8;
+            y += 10;
         }
 
         // Satır 4: Tür rozetleri
@@ -269,30 +289,33 @@ public sealed class FilmDetailViewControl : XtraUserControl
             chipX += chip.Width + 8;
             chipRowHeight = Math.Max(chipRowHeight, chip.Height);
         }
-        y += chipRowHeight + 16;
+        y += chipRowHeight + 18;
 
-        // Satır 5: Özet
+        // Satır 5: Özet (yüksek DPI'da yönetmen satırıyla çakışmaması için kesin satır yüksekliği)
         _descriptionLabel.MaximumSize = new Size(maxTextWidth, 0);
         _descriptionLabel.Width = maxTextWidth;
+        int descHeight = _descriptionLabel.GetPreferredSize(new Size(maxTextWidth, 0)).Height;
         _descriptionLabel.Location = new Point(left, y);
-        y += _descriptionLabel.PreferredSize.Height + 18;
+        y += descHeight + 24;
 
         // Satır 6: Yönetmen & Oyuncular
         _directorHeaderLabel.MaximumSize = new Size(maxTextWidth, 0);
         _directorHeaderLabel.Width = maxTextWidth;
+        int dirHeight = _directorHeaderLabel.GetPreferredSize(new Size(maxTextWidth, 0)).Height;
         _directorHeaderLabel.Location = new Point(left, y);
-        y += _directorHeaderLabel.PreferredSize.Height + 4;
+        y += dirHeight + 6;
 
         if (_castListLabel is not null)
         {
             _castListLabel.MaximumSize = new Size(maxTextWidth, 0);
             _castListLabel.Width = maxTextWidth;
+            int castHeight = _castListLabel.GetPreferredSize(new Size(maxTextWidth, 0)).Height;
             _castListLabel.Location = new Point(left, y);
-            y += _castListLabel.PreferredSize.Height + 18;
+            y += castHeight + 22;
         }
         else
         {
-            y += 14;
+            y += 16;
         }
 
         // Satır 7: ★ IMDb + Standart & VIP Fiyat Rozetleri
@@ -335,7 +358,7 @@ public sealed class FilmDetailViewControl : XtraUserControl
             BorderStyle = BorderStyles.NoBorder,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(52, 26, 52, 42)
+            Padding = new Padding(52, 24, 52, 18)
         };
         section.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         section.Appearance.Options.UseBackColor = true;
@@ -429,35 +452,46 @@ public sealed class FilmDetailViewControl : XtraUserControl
 
         var card = new PanelControl
         {
-            Size = new Size(150, 76),
+            Size = new Size(168, 86),
             Margin = new Padding(0, 0, 14, 14),
-            BorderStyle = BorderStyles.NoBorder
+            BorderStyle = BorderStyles.NoBorder,
+            Padding = new Padding(16, 12, 14, 12)
         };
         card.Appearance.Options.UseBackColor = true;
 
+        var cardStack = new TablePanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = Color.Transparent
+        };
+        cardStack.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
+
         LabelControl timeLabel = CineSeatTheme.CreateLabel(
             screening.StartTime.ToString("HH:mm", Tr),
-            14f,
+            13.5f,
             CineSeatTheme.TextPrimary,
             FontStyle.Bold);
-        timeLabel.Location = new Point(16, 14);
+        timeLabel.Dock = DockStyle.Fill;
 
         LabelControl seatsLabel = CineSeatTheme.CreateLabel(
             soldOut ? "Tükendi" : $"{screening.AvailableSeats} Boş Koltuk",
             8.5f,
             CineSeatTheme.TextSecondary);
-        seatsLabel.Location = new Point(16, 44);
+        seatsLabel.Dock = DockStyle.Fill;
 
-        card.Controls.Add(timeLabel);
-        card.Controls.Add(seatsLabel);
+        cardStack.AddAutoRow(timeLabel, new Padding(0, 0, 0, 6));
+        cardStack.AddAutoRow(seatsLabel);
+        card.Controls.Add(cardStack);
 
-        var cardRef = new SessionCardRefs(screening, card, timeLabel, seatsLabel, soldOut);
+        var cardRef = new SessionCardRefs(screening, card, cardStack, timeLabel, seatsLabel, soldOut);
         _sessionCards.Add(cardRef);
 
         card.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            bool isSelected = _selectedScreeningId == screening.ScreeningId && !soldOut;
+            bool isSelected = _selectedScreeningId == screening.ScreeningId && !cardRef.SoldOut;
             Color borderColor = isSelected || cardRef.IsHovered
                 ? Color.FromArgb(217, 155, 22)
                 : Color.FromArgb(30, 41, 59);
@@ -474,12 +508,7 @@ public sealed class FilmDetailViewControl : XtraUserControl
         {
             ControlInteraction.Wire(
                 card,
-                () =>
-                {
-                    _selectedScreeningId = screening.ScreeningId;
-                    RefreshSessionCardStyles();
-                    ScreeningSelected?.Invoke(this, screening);
-                },
+                () => _ = SelectScreeningAsync(cardRef.Screening),
                 hovered =>
                 {
                     cardRef.IsHovered = hovered;
@@ -496,44 +525,108 @@ public sealed class FilmDetailViewControl : XtraUserControl
         {
             bool isSelected = !item.SoldOut && item.Screening.ScreeningId == _selectedScreeningId;
 
+            Color cardBg;
             if (item.SoldOut)
             {
-                item.Card.Appearance.BackColor = Color.FromArgb(14, 19, 31);
+                cardBg = Color.FromArgb(14, 19, 31);
                 item.TimeLabel.Appearance.ForeColor = CineSeatTheme.TextMuted;
                 item.SeatsLabel.Appearance.ForeColor = Color.FromArgb(248, 113, 113);
             }
             else if (isSelected)
             {
-                item.Card.Appearance.BackColor = Color.FromArgb(36, 29, 18);
+                cardBg = Color.FromArgb(36, 29, 18);
                 item.TimeLabel.Appearance.ForeColor = CineSeatTheme.GoldPrimary;
                 item.SeatsLabel.Appearance.ForeColor = Color.FromArgb(168, 178, 196);
             }
             else if (item.IsHovered)
             {
-                item.Card.Appearance.BackColor = Color.FromArgb(22, 30, 50);
+                cardBg = Color.FromArgb(22, 30, 50);
                 item.TimeLabel.Appearance.ForeColor = CineSeatTheme.GoldPrimary;
                 item.SeatsLabel.Appearance.ForeColor = CineSeatTheme.TextSecondary;
             }
             else
             {
-                item.Card.Appearance.BackColor = Color.FromArgb(15, 21, 36);
+                cardBg = Color.FromArgb(15, 21, 36);
                 item.TimeLabel.Appearance.ForeColor = CineSeatTheme.TextPrimary;
                 item.SeatsLabel.Appearance.ForeColor = CineSeatTheme.TextMuted;
             }
 
+            item.Card.Appearance.BackColor = cardBg;
+            item.CardStack.BackColor = cardBg;
             item.Card.Invalidate();
+        }
+    }
+
+    private async Task SelectScreeningAsync(ScreeningSummaryDto screening)
+    {
+        if (screening.AvailableSeats <= 0)
+        {
+            return;
+        }
+
+        _selectedScreeningId = screening.ScreeningId;
+        RefreshSessionCardStyles();
+
+        if (_seatSelectionView is null)
+        {
+            return;
+        }
+
+        try
+        {
+            UseWaitCursor = true;
+            await _seatSelectionView.LoadScreeningAsync(screening);
+        }
+        catch (Exception ex)
+        {
+            XtraMessageBox.Show(
+                FindForm(),
+                $"Seans koltuk haritası yüklenirken bir hata oluştu:\n{ex.Message}",
+                "CineSeat – Hata",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+    }
+
+    private async void OnEmbeddedBookingCompleted(object? sender, EventArgs e)
+    {
+        try
+        {
+            FilmDetailDto refreshed = await _runner.RunAsync<IFilmService, FilmDetailDto>(
+                service => service.GetFilmDetailAsync(_film.Id));
+            _film = refreshed;
+
+            foreach (SessionCardRefs cardRef in _sessionCards)
+            {
+                ScreeningSummaryDto? updated = refreshed.Screenings
+                    .FirstOrDefault(s => s.ScreeningId == cardRef.Screening.ScreeningId);
+                if (updated is null)
+                {
+                    continue;
+                }
+
+                cardRef.Screening = updated;
+                cardRef.SoldOut = updated.AvailableSeats <= 0;
+                cardRef.SeatsLabel.Text = cardRef.SoldOut ? "Tükendi" : $"{updated.AvailableSeats} Boş Koltuk";
+            }
+
+            RefreshSessionCardStyles();
+        }
+        catch
+        {
+            // Arka plan yenileme hatası kullanıcı akışını kesmez.
         }
     }
 
     private void OnBuyTicketButtonClicked()
     {
-        ScreeningSummaryDto? target = _film.Screenings
-            .FirstOrDefault(s => s.ScreeningId == _selectedScreeningId && s.AvailableSeats > 0)
-            ?? _film.Screenings.FirstOrDefault(s => s.AvailableSeats > 0);
-
-        if (target is not null)
+        if (_seatSelectionView is not null)
         {
-            ScreeningSelected?.Invoke(this, target);
+            _page.ScrollControlIntoView(_seatSelectionView);
             return;
         }
 
@@ -661,8 +754,7 @@ public sealed class FilmDetailViewControl : XtraUserControl
         button.AppearanceHovered.Options.UseBackColor = true;
         button.AppearanceHovered.Options.UseForeColor = true;
 
-        button.Size = new Size(156, 46);
-        button.MinimumSize = new Size(156, 46);
+        CineSeatTheme.SizeButtonToText(button, horizontalPadding: 26, verticalPadding: 10, minWidth: 170, minHeight: 46);
         CineSeatTheme.AttachRoundedRegion(button, 10);
     }
 
@@ -697,8 +789,7 @@ public sealed class FilmDetailViewControl : XtraUserControl
             button.ImageOptions.ImageToTextIndent = 10;
         }
 
-        button.Size = new Size(158, 46);
-        button.MinimumSize = new Size(158, 46);
+        CineSeatTheme.SizeButtonToText(button, horizontalPadding: 34, verticalPadding: 10, minWidth: 174, minHeight: 46);
         CineSeatTheme.AttachRoundedRegion(button, 10);
     }
 
@@ -751,22 +842,25 @@ public sealed class FilmDetailViewControl : XtraUserControl
 
     private sealed class SessionCardRefs
     {
-        public ScreeningSummaryDto Screening { get; }
+        public ScreeningSummaryDto Screening { get; set; }
         public PanelControl Card { get; }
+        public TablePanel CardStack { get; }
         public LabelControl TimeLabel { get; }
         public LabelControl SeatsLabel { get; }
-        public bool SoldOut { get; }
+        public bool SoldOut { get; set; }
         public bool IsHovered { get; set; }
 
         public SessionCardRefs(
             ScreeningSummaryDto screening,
             PanelControl card,
+            TablePanel cardStack,
             LabelControl timeLabel,
             LabelControl seatsLabel,
             bool soldOut)
         {
             Screening = screening;
             Card = card;
+            CardStack = cardStack;
             TimeLabel = timeLabel;
             SeatsLabel = seatsLabel;
             SoldOut = soldOut;

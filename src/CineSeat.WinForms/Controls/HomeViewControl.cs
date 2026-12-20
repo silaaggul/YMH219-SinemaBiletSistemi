@@ -19,6 +19,7 @@ public sealed class HomeViewControl : XtraUserControl
     private readonly SimpleButton _spotlightActionButton;
     private readonly FlowLayoutPanel _featuredCardsPanel;
     private readonly PanelControl _featuredSectionPanel;
+    private readonly PanelControl _footerSectionPanel;
     private readonly LabelControl _emptyStateLabel;
 
     private readonly List<FilmSummaryDto> _featuredFilms = new();
@@ -38,7 +39,8 @@ public sealed class HomeViewControl : XtraUserControl
         {
             Dock = DockStyle.Fill,
             BackColor = CineSeatTheme.BackgroundPrimary,
-            AutoScroll = true
+            AutoScroll = true,
+            AutoScrollMargin = Size.Empty
         };
 
         _pageLayout = new TablePanel
@@ -46,7 +48,9 @@ public sealed class HomeViewControl : XtraUserControl
             Location = Point.Empty,
             BackColor = CineSeatTheme.BackgroundPrimary,
             AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = Padding.Empty,
+            Margin = Padding.Empty
         };
         _pageLayout.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
         _pageLayout.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f)); // 0: Hero
@@ -55,7 +59,7 @@ public sealed class HomeViewControl : XtraUserControl
 
         PanelControl heroSection = BuildHeroSection(out _centerSpotlightFrame, out _spotlightActionButton);
         _featuredSectionPanel = BuildFeaturedSection(out _featuredCardsPanel, out _emptyStateLabel);
-        PanelControl footerSection = BuildFooterSection();
+        _footerSectionPanel = BuildFooterSection();
 
         _pageLayout.Controls.Add(heroSection);
         _pageLayout.SetCell(heroSection, 0, 0);
@@ -63,8 +67,8 @@ public sealed class HomeViewControl : XtraUserControl
         _pageLayout.Controls.Add(_featuredSectionPanel);
         _pageLayout.SetCell(_featuredSectionPanel, 1, 0);
 
-        _pageLayout.Controls.Add(footerSection);
-        _pageLayout.SetCell(footerSection, 2, 0);
+        _pageLayout.Controls.Add(_footerSectionPanel);
+        _pageLayout.SetCell(_footerSectionPanel, 2, 0);
 
         _scrollContainer.Controls.Add(_pageLayout);
         Controls.Add(_scrollContainer);
@@ -399,7 +403,8 @@ public sealed class HomeViewControl : XtraUserControl
         {
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(28, 12, 28, 24)
+            Margin = Padding.Empty,
+            Padding = new Padding(28, 8, 28, 8)
         };
         sectionPanel.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         sectionPanel.Appearance.Options.UseBackColor = true;
@@ -487,7 +492,8 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(28, 16, 28, 16)
+            Margin = Padding.Empty,
+            Padding = new Padding(28, 10, 28, 10)
         };
         footerPanel.Appearance.BackColor = CineSeatTheme.HeaderBackground;
         footerPanel.Appearance.Options.UseBackColor = true;
@@ -662,6 +668,15 @@ public sealed class HomeViewControl : XtraUserControl
         }
 
         RecalculateFeaturedGridHeight(targetWidth);
+
+        // İçerik ve kaydırma alanını tam olarak footer'ın altına (Bottom + 16) sabitle
+        _pageLayout.PerformLayout();
+        int contentBottom = Math.Max(_footerSectionPanel.Bottom, _pageLayout.PreferredSize.Height);
+        if (contentBottom > 0)
+        {
+            _pageLayout.Height = contentBottom;
+            _scrollContainer.AutoScrollMinSize = new Size(0, contentBottom + 16);
+        }
     }
 
     private void RecalculateFeaturedGridHeight(int contentWidth)
@@ -680,10 +695,25 @@ public sealed class HomeViewControl : XtraUserControl
         int cardsPerRow = Math.Max(1, innerWidth / cardFootprintWidth);
         int rowCount = (int)Math.Ceiling(_featuredFilms.Count / (double)cardsPerRow);
 
-        int gridHeight = (rowCount * cardFootprintHeight) + _featuredCardsPanel.Padding.Vertical + 12;
-        int headerAndPaddingHeight = 68 + _featuredSectionPanel.Padding.Vertical;
+        // Kartların gerçek alt koordinatına göre sıkı yükseklik hesabı (alt boşluk birikmez)
+        _featuredCardsPanel.Width = innerWidth;
+        _featuredCardsPanel.PerformLayout();
+        int measuredBottom = 0;
+        foreach (Control c in _featuredCardsPanel.Controls)
+        {
+            if (c.Bottom > measuredBottom)
+            {
+                measuredBottom = c.Bottom;
+            }
+        }
 
-        _featuredSectionPanel.Height = headerAndPaddingHeight + gridHeight;
+        int fallbackGridHeight = (rowCount * sampleCard.Height)
+            + (Math.Max(0, rowCount - 1) * sampleCard.Margin.Vertical)
+            + _featuredCardsPanel.Padding.Top;
+        int gridHeight = measuredBottom > 0 ? measuredBottom : fallbackGridHeight;
+
+        int headerHeight = 46;
+        _featuredSectionPanel.Height = headerHeight + gridHeight + _featuredSectionPanel.Padding.Vertical + 4;
     }
 
     protected override void Dispose(bool disposing)
