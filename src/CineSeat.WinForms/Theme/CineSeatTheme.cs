@@ -8,6 +8,7 @@ using DevExpress.UserSkins;
 using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace CineSeat.WinForms.Theme;
 
@@ -31,6 +32,10 @@ public static class CineSeatTheme
 
     public const string FontFamilyName = "Segoe UI";
 
+    private static readonly MemoryCache PosterCache = new(new MemoryCacheOptions());
+    private static readonly object PosterCacheLock = new();
+    private static bool _postersEnsured;
+
     public static void ApplyGlobalLookAndFeel()
     {
         BonusSkins.Register();
@@ -38,6 +43,56 @@ public static class CineSeatTheme
         WindowsFormsSettings.AllowAutoScale = DefaultBoolean.True;
         WindowsFormsSettings.ScrollUIMode = ScrollUIMode.Fluent;
         UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Darkness);
+        EnsureRuntimePosters();
+    }
+
+    public static void EnsureRuntimePosters()
+    {
+        if (_postersEnsured)
+        {
+            return;
+        }
+
+        try
+        {
+            string runtimePostersDir = Path.Combine(AppContext.BaseDirectory, "Assets", "Posters");
+            FilmArtworkGenerator.EnsurePosterFilesExist(runtimePostersDir);
+            _postersEnsured = true;
+        }
+        catch
+        {
+            // Yazma izni olmayan ortamlarda bellek içi üretim devreye girer.
+        }
+    }
+
+    public static Bitmap CreatePlayBadgeIcon(int diameter = 22)
+    {
+        var bmp = new Bitmap(diameter, diameter);
+        bmp.SetResolution(96f, 96f);
+        using Graphics g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        using (var circleBrush = new SolidBrush(GoldPrimary))
+        {
+            g.FillEllipse(circleBrush, 1, 1, diameter - 2, diameter - 2);
+        }
+
+        float cx = diameter / 2f;
+        float cy = diameter / 2f;
+        float r = diameter * 0.22f;
+        PointF[] triangle =
+        {
+            new(cx - r * 0.65f, cy - r),
+            new(cx - r * 0.65f, cy + r),
+            new(cx + r * 1.05f, cy)
+        };
+
+        using (var triBrush = new SolidBrush(BackgroundPrimary))
+        {
+            g.FillPolygon(triBrush, triangle);
+        }
+
+        return bmp;
     }
 
     public static string FormatPrice(decimal amount)
@@ -378,6 +433,76 @@ public static class CineSeatTheme
         return path;
     }
 
+    public static Bitmap LoadFilmPoster(FilmDetailDto film, bool isBackdrop = true)
+    {
+        ArgumentNullException.ThrowIfNull(film);
+
+        var summary = new FilmSummaryDto(
+            film.Id,
+            film.Title,
+            film.Subtitle,
+            film.Genres,
+            film.ReleaseYear,
+            film.DurationMinutes,
+            film.FormattedDuration,
+            film.ImdbRating,
+            film.PosterPath,
+            film.IsFeatured,
+            film.PrimaryHallName);
+
+        return LoadFilmPoster(summary, isBackdrop);
+    }
+
+    public static Bitmap LoadFilmPoster(FilmSummaryDto film, bool isBackdrop = false)
+    {
+        ArgumentNullException.ThrowIfNull(film);
+        EnsureRuntimePosters();
+
+        string cacheKey = $"poster:{film.Id}:{film.Title}:{film.PosterPath}:backdrop={isBackdrop}";
+
+        lock (PosterCacheLock)
+        {
+            if (PosterCache.TryGetValue(cacheKey, out Bitmap? cached) && cached is not null)
+            {
+                return new Bitmap(cached);
+            }
+
+            Size targetSize = isBackdrop ? new Size(1120, 620) : new Size(640, 420);
+            Bitmap baseBitmap;
+
+            Image? loadedFromFile = TryLoadPosterImage(film.PosterPath)
+                ?? TryLoadPosterImage(ResolvePosterPathByTitle(film.Title));
+
+            if (loadedFromFile is not null)
+            {
+                using (loadedFromFile)
+                {
+                    baseBitmap = new Bitmap(targetSize.Width, targetSize.Height);
+                    baseBitmap.SetResolution(96f, 96f);
+                    using Graphics g = Graphics.FromImage(baseBitmap);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    DrawImageCover(g, loadedFromFile, new Rectangle(0, 0, targetSize.Width, targetSize.Height));
+                }
+            }
+            else
+            {
+                baseBitmap = FilmArtworkGenerator.RenderMovieScene(
+                    film.Title,
+                    film.Subtitle,
+                    film.Genres,
+                    targetSize);
+            }
+
+            var entryOptions = new MemoryCacheEntryOptions()
+                .SetSlidingExpiration(TimeSpan.FromMinutes(30))
+                .RegisterPostEvictionCallback((_, value, _, _) => (value as IDisposable)?.Dispose());
+
+            PosterCache.Set(cacheKey, baseBitmap, entryOptions);
+            return new Bitmap(baseBitmap);
+        }
+    }
+
     public static Bitmap CreateFilmVisual(
         FilmSummaryDto film,
         Size size,
@@ -388,7 +513,6 @@ public static class CineSeatTheme
         int height = Math.Max(size.Height, 160);
 
         var bitmap = new Bitmap(width, height);
-        // DPI'dan bağımsız tutarlı çizim için 96 DPI sabitlenir ve piksel fontları kullanılır.
         bitmap.SetResolution(96f, 96f);
 
         using Graphics g = Graphics.FromImage(bitmap);
@@ -396,24 +520,16 @@ public static class CineSeatTheme
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
-        Image? loadedPoster = TryLoadPosterImage(film.PosterPath);
-        if (loadedPoster is not null)
+        using (Bitmap poster = LoadFilmPoster(film, isBackdrop: false))
         {
-            using (loadedPoster)
-            {
-                DrawImageCover(g, loadedPoster, new Rectangle(0, 0, width, height));
-            }
-        }
-        else
-        {
-            DrawCinematicPlaceholderBackdrop(g, film, width, height, isSpotlight);
+            DrawImageCover(g, poster, new Rectangle(0, 0, width, height));
         }
 
         // Alt kısma kartla yumuşak bütünleşen koyu sinematik gradyan
         using (var bottomFade = new LinearGradientBrush(
             new Rectangle(0, height / 3, width, height - (height / 3)),
             Color.FromArgb(0, 11, 15, 26),
-            Color.FromArgb(isSpotlight ? 225 : 210, 14, 20, 35),
+            Color.FromArgb(isSpotlight ? 230 : 195, 14, 20, 35),
             LinearGradientMode.Vertical))
         {
             g.FillRectangle(bottomFade, 0, height / 3, width, height - (height / 3));
@@ -435,6 +551,31 @@ public static class CineSeatTheme
         }
 
         return bitmap;
+    }
+
+    private static string? ResolvePosterPathByTitle(string title)
+    {
+        string key = title.ToLowerInvariant();
+        string? file = key switch
+        {
+            var s when s.Contains("dune") => "dune-part-two.jpg",
+            var s when s.Contains("dark knight") => "the-dark-knight.jpg",
+            var s when s.Contains("inception") => "inception.jpg",
+            var s when s.Contains("interstellar") => "interstellar.jpg",
+            var s when s.Contains("oppenheimer") => "oppenheimer.jpg",
+            var s when s.Contains("avatar") => "avatar-way-of-water.jpg",
+            var s when s.Contains("ters yüz") || s.Contains("inside out") => "inside-out-2.jpg",
+            var s when s.Contains("batman") => "the-batman.jpg",
+            var s when s.Contains("ayla") => "ayla.jpg",
+            var s when s.Contains("g.o.r.a") || s.Contains("gora") => "gora.jpg",
+            var s when s.Contains("kış uykusu") || s.Contains("kis uykusu") => "kis-uykusu.jpg",
+            var s when s.Contains("örümcek") || s.Contains("spider") => "spider-man-across-spider-verse.jpg",
+            var s when s.Contains("la la land") => "la-la-land.jpg",
+            var s when s.Contains("10 günde") || s.Contains("how to lose") => "how-to-lose-a-guy.jpg",
+            _ => null
+        };
+
+        return file is null ? null : Path.Combine("Assets", "Posters", file);
     }
 
     private static Image? TryLoadPosterImage(string? posterPath)
