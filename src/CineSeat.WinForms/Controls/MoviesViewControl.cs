@@ -36,7 +36,7 @@ public sealed class MoviesViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(40, 26, 40, 10)
+            Padding = new Padding(28, 22, 28, 10)
         };
         header.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         header.Appearance.Options.UseBackColor = true;
@@ -79,9 +79,10 @@ public sealed class MoviesViewControl : XtraUserControl
 
         _searchEdit = new TextEdit
         {
-            Width = 320,
+            Width = 260,
+            MinimumSize = new Size(200, 0),
             Anchor = AnchorStyles.Right,
-            Margin = new Padding(16, 0, 0, 0)
+            Margin = new Padding(12, 4, 0, 0)
         };
         _searchEdit.Properties.NullValuePrompt = "Film adı, tür veya oyuncu ara...";
         _searchEdit.Properties.NullValuePromptShowForEmptyValue = true;
@@ -100,12 +101,12 @@ public sealed class MoviesViewControl : XtraUserControl
             Dock = DockStyle.Fill,
             BackColor = CineSeatTheme.BackgroundPrimary,
             AutoScroll = true,
-            AutoScrollMargin = new Size(40, 28)
+            AutoScrollMargin = new Size(28, 28)
         };
 
         _grid = new FlowLayoutPanel
         {
-            Location = new Point(40, 12),
+            Location = new Point(28, 12),
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
@@ -207,7 +208,7 @@ public sealed class MoviesViewControl : XtraUserControl
 
     private void FitGridWidth()
     {
-        int width = _scroll.ClientSize.Width - 80 - SystemInformation.VerticalScrollBarWidth;
+        int width = _scroll.ClientSize.Width - 56 - SystemInformation.VerticalScrollBarWidth - 8;
         _grid.MaximumSize = new Size(Math.Max(width, MovieCardControl.DefaultCardWidth + 20), 0);
     }
 

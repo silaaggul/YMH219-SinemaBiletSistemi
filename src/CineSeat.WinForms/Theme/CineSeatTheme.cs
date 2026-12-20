@@ -267,7 +267,7 @@ public static class CineSeatTheme
         button.AppearanceHovered.Options.UseBackColor = true;
         button.AppearanceHovered.Options.UseForeColor = true;
 
-        SizeButtonToText(button, horizontalPadding: 18, verticalPadding: 7, minWidth: 84, minHeight: 34);
+        SizeButtonToText(button, horizontalPadding: 13, verticalPadding: 7, minWidth: 72, minHeight: 34);
         AttachRoundedRegion(button, 16);
     }
 

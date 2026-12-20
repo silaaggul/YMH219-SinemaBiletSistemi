@@ -19,6 +19,8 @@ public sealed class MainForm : XtraForm
     private readonly Dictionary<string, SimpleButton> _navButtons = new(StringComparer.Ordinal);
 
     private MoviesViewControl? _moviesView;
+    private MyTicketsViewControl? _myTicketsView;
+    private AboutViewControl? _aboutView;
     private Control? _currentView;
     private Control? _transientView;
     private string _activeSection = "Ana Sayfa";
@@ -167,6 +169,20 @@ public sealed class MainForm : XtraForm
         _contentHost.ResumeLayout(performLayout: true);
     }
 
+    private void ShowMyTickets()
+    {
+        _myTicketsView ??= new MyTicketsViewControl(_runner);
+        SetActiveNavTab("Biletlerim");
+        ShowView(_myTicketsView, transient: false);
+    }
+
+    private void ShowAbout()
+    {
+        _aboutView ??= new AboutViewControl();
+        SetActiveNavTab("Hakkında");
+        ShowView(_aboutView, transient: false);
+    }
+
     private void HandleNavigationClick(string sectionName)
     {
         switch (sectionName)
@@ -181,15 +197,11 @@ public sealed class MainForm : XtraForm
                 break;
 
             case "Biletlerim":
-                ShowUpcomingModuleMessage(
-                    sectionName,
-                    "PNR kodu veya e-posta ile satın alınmış biletleri görüntüleme ekranı sonraki aşamada eklenecektir.");
+                ShowMyTickets();
                 break;
 
             case "Hakkında":
-                ShowUpcomingModuleMessage(
-                    sectionName,
-                    "CineSeat salon teknolojileri (IMAX Laser, Dolby Atmos, Gold Class VIP) tanıtım ekranı sonraki aşamada eklenecektir.");
+                ShowAbout();
                 break;
         }
     }
@@ -211,7 +223,7 @@ public sealed class MainForm : XtraForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(32, 12, 32, 12)
+            Padding = new Padding(20, 12, 20, 12)
         };
         navbar.Appearance.BackColor = CineSeatTheme.HeaderBackground;
         navbar.Appearance.Options.UseBackColor = true;
@@ -239,7 +251,7 @@ public sealed class MainForm : XtraForm
             AllowHtmlString = true,
             Anchor = AnchorStyles.Left,
             Cursor = Cursors.Hand,
-            Margin = new Padding(0, 4, 24, 4),
+            Margin = new Padding(0, 4, 12, 4),
             Text = "<b><color=#FFFFFF>Cine</color><color=#F5B700>Seat</color></b>"
         };
         brandLabel.Appearance.Font = CineSeatTheme.CreateFont(14.5f, FontStyle.Bold);
@@ -262,7 +274,7 @@ public sealed class MainForm : XtraForm
             var navButton = new SimpleButton
             {
                 Text = item,
-                Margin = new Padding(4, 0, 4, 0)
+                Margin = new Padding(2, 0, 2, 0)
             };
 
             CineSeatTheme.StyleNavButton(navButton, item == _activeSection);
@@ -295,17 +307,17 @@ public sealed class MainForm : XtraForm
             BackColor = CineSeatTheme.HeaderBackground,
             WrapContents = false,
             Anchor = AnchorStyles.Right,
-            Margin = new Padding(20, 0, 0, 0)
+            Margin = new Padding(10, 0, 0, 0)
         };
 
-        var loginButton = new SimpleButton { Text = "Giriş Yap", Margin = new Padding(0, 0, 10, 0) };
-        CineSeatTheme.StyleSecondaryOutlineButton(loginButton, 9f, 17, 18, 35);
+        var loginButton = new SimpleButton { Text = "Giriş Yap", Margin = new Padding(0, 0, 6, 0) };
+        CineSeatTheme.StyleSecondaryOutlineButton(loginButton, 9f, 17, 14, 34);
         loginButton.Click += (_, _) => ShowUpcomingModuleMessage(
             "Giriş Yap",
             "Müşteri giriş ekranı sonraki aşamada eklenecektir.");
 
         var registerButton = new SimpleButton { Text = "Üye Ol", Margin = new Padding(0) };
-        CineSeatTheme.StylePrimaryGoldButton(registerButton, 9f, 17, 20, 35);
+        CineSeatTheme.StylePrimaryGoldButton(registerButton, 9f, 17, 16, 34);
         registerButton.Click += (_, _) => ShowUpcomingModuleMessage(
             "Üye Ol",
             "Müşteri üyelik ve hızlı bilet profili ekranı sonraki aşamada eklenecektir.");

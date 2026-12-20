@@ -107,7 +107,7 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(40, 20, 40, 18)
+            Padding = new Padding(28, 20, 28, 18)
         };
         heroPanel.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         heroPanel.Appearance.Options.UseBackColor = true;
@@ -399,7 +399,7 @@ public sealed class HomeViewControl : XtraUserControl
         {
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(40, 12, 40, 24)
+            Padding = new Padding(28, 12, 28, 24)
         };
         sectionPanel.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         sectionPanel.Appearance.Options.UseBackColor = true;
@@ -487,7 +487,7 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(40, 16, 40, 16)
+            Padding = new Padding(28, 16, 28, 16)
         };
         footerPanel.Appearance.BackColor = CineSeatTheme.HeaderBackground;
         footerPanel.Appearance.Options.UseBackColor = true;
@@ -524,6 +524,7 @@ public sealed class HomeViewControl : XtraUserControl
         {
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None,
+            MinimumSize = new Size(0, 24),
             Height = 24,
             Margin = new Padding(8, 2, 8, 2),
             Text = "Ana Sayfa   •   Filmler   •   Seanslar   •   Biletlerim   •   Hakkında"
@@ -541,7 +542,7 @@ public sealed class HomeViewControl : XtraUserControl
         {
             AutoSizeMode = LabelAutoSizeMode.Horizontal,
             Anchor = AnchorStyles.Right,
-            Margin = new Padding(16, 2, 0, 2),
+            Margin = new Padding(10, 2, 0, 2),
             Text = "© 2026 CineSeat • Tüm hakları saklıdır."
         };
         copyrightLabel.Appearance.Font = CineSeatTheme.CreateFont(8.5f);
@@ -650,13 +651,14 @@ public sealed class HomeViewControl : XtraUserControl
             return;
         }
 
-        // Dikey kaydırma çubuğu açıldığında yatay taşma oluşmaması için güvenli genişlik
-        int targetWidth = Math.Max(viewportWidth - SystemInformation.VerticalScrollBarWidth - 2, 760);
+        // Dikey kaydırma çubuğu açıldığında sağ kenar kesilmesini önleyen güvenli genişlik
+        int targetWidth = Math.Max(viewportWidth - SystemInformation.VerticalScrollBarWidth - 10, 680);
         if (_pageLayout.Width != targetWidth)
         {
-            _pageLayout.Width = targetWidth;
-            _pageLayout.MinimumSize = new Size(targetWidth, 0);
+            _pageLayout.MinimumSize = Size.Empty;
             _pageLayout.MaximumSize = new Size(targetWidth, int.MaxValue);
+            _pageLayout.MinimumSize = new Size(targetWidth, 0);
+            _pageLayout.Width = targetWidth;
         }
 
         RecalculateFeaturedGridHeight(targetWidth);
