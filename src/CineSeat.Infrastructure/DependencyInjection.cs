@@ -2,6 +2,7 @@ using CineSeat.Application.Interfaces;
 using CineSeat.Application.Services;
 using CineSeat.Infrastructure.Persistence;
 using CineSeat.Infrastructure.Repositories;
+using CineSeat.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,6 +34,9 @@ public static class DependencyInjection
         services.AddScoped<IFilmService, FilmService>();
         services.AddScoped<IScreeningService, ScreeningService>();
         services.AddScoped<IBookingService, BookingService>();
+
+        services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+        services.AddScoped<IFilmRecommendationService, GeminiFilmRecommendationService>();
 
         return services;
     }

@@ -22,6 +22,7 @@ public sealed class MainForm : XtraForm
 
     private MoviesViewControl? _moviesView;
     private SessionsViewControl? _sessionsView;
+    private AiRecommendationsViewControl? _aiRecommendationsView;
     private MyTicketsViewControl? _myTicketsView;
     private AuthViewControl? _authView;
     private Control? _currentView;
@@ -196,6 +197,19 @@ public sealed class MainForm : XtraForm
         _contentHost.ResumeLayout(performLayout: true);
     }
 
+    private async Task ShowAiRecommendationsAsync()
+    {
+        if (_aiRecommendationsView is null)
+        {
+            _aiRecommendationsView = new AiRecommendationsViewControl(_runner);
+            _aiRecommendationsView.FilmSelected += (_, filmId) => Navigate(() => OpenFilmDetailAsync(filmId));
+        }
+
+        SetActiveNavTab("AI Öneriler");
+        ShowView(_aiRecommendationsView, transient: false);
+        await _aiRecommendationsView.InitializeAsync();
+    }
+
     private void ShowMyTickets()
     {
         _myTicketsView ??= new MyTicketsViewControl(_runner);
@@ -222,6 +236,10 @@ public sealed class MainForm : XtraForm
 
             case "Seanslar":
                 Navigate(ShowSessionsAsync);
+                break;
+
+            case "AI Öneriler":
+                Navigate(ShowAiRecommendationsAsync);
                 break;
 
             case "Biletlerim":
@@ -292,7 +310,7 @@ public sealed class MainForm : XtraForm
             Margin = new Padding(0)
         };
 
-        string[] navItems = { "Ana Sayfa", "Filmler", "Seanslar", "Biletlerim" };
+        string[] navItems = { "Ana Sayfa", "Filmler", "Seanslar", "AI Öneriler", "Biletlerim" };
         foreach (string item in navItems)
         {
             var navButton = new SimpleButton
