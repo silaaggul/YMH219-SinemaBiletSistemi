@@ -11,8 +11,8 @@ namespace CineSeat.WinForms.Controls;
 
 public sealed class MovieCardControl : XtraUserControl
 {
-    public const int DefaultCardWidth = 224;
-    public const int DefaultCardHeight = 304;
+    public const int DefaultCardWidth = 252;
+    public const int DefaultCardHeight = 338;
 
     private readonly FilmSummaryDto _film;
     private readonly PanelControl _cardContainer;
@@ -30,8 +30,8 @@ public sealed class MovieCardControl : XtraUserControl
         _film = film ?? throw new ArgumentNullException(nameof(film));
 
         Size = new Size(DefaultCardWidth, DefaultCardHeight);
-        MinimumSize = new Size(200, 286);
-        Margin = new Padding(0, 0, 16, 18);
+        MinimumSize = new Size(224, 316);
+        Margin = new Padding(0, 0, 14, 16);
         BackColor = CineSeatTheme.BackgroundPrimary;
         Cursor = Cursors.Hand;
 
@@ -49,7 +49,7 @@ public sealed class MovieCardControl : XtraUserControl
         _posterEdit = new PictureEdit
         {
             Dock = DockStyle.Top,
-            Height = 148,
+            Height = 172,
             BorderStyle = BorderStyles.NoBorder,
             Cursor = Cursors.Hand
         };
@@ -60,11 +60,13 @@ public sealed class MovieCardControl : XtraUserControl
         _posterEdit.Properties.Appearance.BackColor = CineSeatTheme.SurfaceCard;
         _posterEdit.Properties.Appearance.Options.UseBackColor = true;
 
+        // Görsel, kutuya tam uyan 2x çözünürlükte (250x172 -> 500x344) crop-to-fill ile üretilir; ezilme olmaz
         _posterBitmap = CineSeatTheme.CreateFilmVisual(
             _film,
-            new Size(360, 232),
+            new Size((DefaultCardWidth - 2) * 2, 172 * 2),
             showBadges: true,
-            isSpotlight: false);
+            isSpotlight: false,
+            uiScale: 2f);
         _posterEdit.Image = _posterBitmap;
 
         _infoLayout = new TablePanel
@@ -87,7 +89,7 @@ public sealed class MovieCardControl : XtraUserControl
             Margin = new Padding(0, 0, 0, 3),
             Text = $"{_film.ReleaseYear}  •  {_film.FormattedDuration}"
         };
-        metaLabel.Appearance.Font = CineSeatTheme.CreateFont(7.8f);
+        metaLabel.Appearance.Font = CineSeatTheme.CreateFont(8.2f);
         metaLabel.Appearance.ForeColor = CineSeatTheme.TextSecondary;
         metaLabel.Appearance.Options.UseFont = true;
         metaLabel.Appearance.Options.UseForeColor = true;
@@ -99,7 +101,7 @@ public sealed class MovieCardControl : XtraUserControl
             Margin = new Padding(0, 0, 0, 2),
             Text = _film.Title
         };
-        titleLabel.Appearance.Font = CineSeatTheme.CreateFont(9.5f, FontStyle.Bold);
+        titleLabel.Appearance.Font = CineSeatTheme.CreateFont(10.2f, FontStyle.Bold);
         titleLabel.Appearance.ForeColor = CineSeatTheme.TextPrimary;
         titleLabel.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
         titleLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
@@ -122,7 +124,7 @@ public sealed class MovieCardControl : XtraUserControl
                 Margin = new Padding(0, 0, 0, 2),
                 Text = _film.Subtitle
             };
-            subtitleLabel.Appearance.Font = CineSeatTheme.CreateFont(8f, FontStyle.Regular);
+            subtitleLabel.Appearance.Font = CineSeatTheme.CreateFont(8.5f, FontStyle.Regular);
             subtitleLabel.Appearance.ForeColor = CineSeatTheme.GoldPrimary;
             subtitleLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
             subtitleLabel.Appearance.Options.UseFont = true;
@@ -151,7 +153,7 @@ public sealed class MovieCardControl : XtraUserControl
             Margin = new Padding(0, 0, 6, 0),
             Text = _film.Genres
         };
-        genreLabel.Appearance.Font = CineSeatTheme.CreateFont(7.8f);
+        genreLabel.Appearance.Font = CineSeatTheme.CreateFont(8.2f);
         genreLabel.Appearance.ForeColor = CineSeatTheme.TextMuted;
         genreLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         genreLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
@@ -165,7 +167,7 @@ public sealed class MovieCardControl : XtraUserControl
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0)
         };
-        CineSeatTheme.StyleGoldLinkButton(_buyTicketButton, 8.2f);
+        CineSeatTheme.StyleGoldLinkButton(_buyTicketButton, 8.8f);
         _buyTicketButton.Click += (_, _) => RaiseTicketRequested();
 
         _bottomRow.Controls.Add(genreLabel);

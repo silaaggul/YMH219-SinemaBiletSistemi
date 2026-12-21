@@ -467,7 +467,7 @@ public static class CineSeatTheme
                 return new Bitmap(cached);
             }
 
-            Size targetSize = isBackdrop ? new Size(1120, 620) : new Size(640, 420);
+            Size targetSize = isBackdrop ? new Size(1600, 900) : new Size(960, 630);
             Bitmap baseBitmap;
 
             Image? loadedFromFile = TryLoadPosterImage(film.PosterPath)
@@ -507,7 +507,8 @@ public static class CineSeatTheme
         FilmSummaryDto film,
         Size size,
         bool showBadges = true,
-        bool isSpotlight = false)
+        bool isSpotlight = false,
+        float uiScale = 1f)
     {
         int width = Math.Max(size.Width, 240);
         int height = Math.Max(size.Height, 160);
@@ -535,22 +536,44 @@ public static class CineSeatTheme
             g.FillRectangle(bottomFade, 0, height / 3, width, height - (height / 3));
         }
 
-        if (isSpotlight)
+        // Afişin kendi başlığı varsa üzerine ikinci bir başlık çizilmez (yazı çakışmasını önler)
+        if (isSpotlight && !HasLocalPoster(film))
         {
             DrawSpotlightTypography(g, film, width, height);
         }
 
         if (showBadges)
         {
-            DrawImdbBadge(g, film.ImdbRating, width);
+            DrawImdbBadge(g, film.ImdbRating, width, uiScale);
 
             if (!string.IsNullOrWhiteSpace(film.PrimaryHallName))
             {
-                DrawHallBadge(g, film.PrimaryHallName, width, height);
+                DrawHallBadge(g, film.PrimaryHallName, width, height, uiScale);
             }
         }
 
         return bitmap;
+    }
+
+    private static bool HasLocalPoster(FilmSummaryDto film)
+    {
+        string?[] relatives = { film.PosterPath, ResolvePosterPathByTitle(film.Title) };
+        foreach (string? relative in relatives)
+        {
+            if (string.IsNullOrWhiteSpace(relative))
+            {
+                continue;
+            }
+
+            if (File.Exists(relative)
+                || File.Exists(Path.Combine(AppContext.BaseDirectory, relative))
+                || File.Exists(Path.Combine(Environment.CurrentDirectory, relative)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? ResolvePosterPathByTitle(string title)
@@ -599,7 +622,9 @@ public static class CineSeatTheme
                 try
                 {
                     using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    return Image.FromStream(stream);
+                    // Akış kapanmadan önce belleğe tam kopyalanır (GDI+ tembel okuma hatasını önler)
+                    using Image decoded = Image.FromStream(stream);
+                    return new Bitmap(decoded);
                 }
                 catch
                 {
@@ -616,6 +641,9 @@ public static class CineSeatTheme
         float targetRatio = (float)target.Width / target.Height;
         float imageRatio = (float)image.Width / image.Height;
 
+        // Dikey afişlerde yüzlerin/ana görselin bulunduğu üst-orta bölgeyi koru; yatay görselde tam ortala
+        float focalY = image.Height > image.Width ? 0.28f : 0.5f;
+
         Rectangle srcRect;
         if (imageRatio > targetRatio)
         {
@@ -626,11 +654,25 @@ public static class CineSeatTheme
         else
         {
             int newHeight = (int)(image.Width / targetRatio);
-            int offsetY = (image.Height - newHeight) / 2;
+            int offsetY = (int)((image.Height - newHeight) * focalY);
             srcRect = new Rectangle(0, offsetY, image.Width, newHeight);
         }
 
-        g.DrawImage(image, target, srcRect, GraphicsUnit.Pixel);
+        // Boşluksız (crop-to-fill), ezilmeden ve kenar hale oluşturmadan yüksek kaliteli çizim
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.CompositingQuality = CompositingQuality.HighQuality;
+        using var attributes = new System.Drawing.Imaging.ImageAttributes();
+        attributes.SetWrapMode(WrapMode.TileFlipXY);
+        g.DrawImage(
+            image,
+            target,
+            srcRect.X,
+            srcRect.Y,
+            srcRect.Width,
+            srcRect.Height,
+            GraphicsUnit.Pixel,
+            attributes);
     }
 
     private static void DrawCinematicPlaceholderBackdrop(
@@ -740,16 +782,17 @@ public static class CineSeatTheme
         }
     }
 
-    private static void DrawImdbBadge(Graphics g, decimal imdbRating, int width)
+    private static void DrawImdbBadge(Graphics g, decimal imdbRating, int width, float uiScale = 1f)
     {
         string ratingText = $"{imdbRating:0.0}";
-        using var font = CreatePixelFont(13f, FontStyle.Bold);
+        using var font = CreatePixelFont(13f * uiScale, FontStyle.Bold);
         SizeF measured = g.MeasureString($"★ {ratingText}", font);
-        int badgeWidth = (int)Math.Ceiling(measured.Width) + 18;
-        int badgeHeight = 28;
-        var rect = new Rectangle(width - badgeWidth - 12, 12, badgeWidth, badgeHeight);
+        int badgeWidth = (int)Math.Ceiling(measured.Width) + (int)(18 * uiScale);
+        int badgeHeight = (int)(28 * uiScale);
+        int margin = (int)(12 * uiScale);
+        var rect = new Rectangle(width - badgeWidth - margin, margin, badgeWidth, badgeHeight);
 
-        using GraphicsPath path = CreateRoundedRectanglePath(rect, 11);
+        using GraphicsPath path = CreateRoundedRectanglePath(rect, (int)(11 * uiScale));
         using var bgBrush = new SolidBrush(Color.FromArgb(215, 11, 15, 26));
         using var borderPen = new Pen(Color.FromArgb(150, GoldPrimary), 1.2f);
         using var goldBrush = new SolidBrush(GoldPrimary);
@@ -759,20 +802,21 @@ public static class CineSeatTheme
         g.DrawPath(borderPen, path);
 
         float textY = rect.Y + ((rect.Height - font.Height) / 2f) - 0.5f;
-        g.DrawString("★", font, goldBrush, rect.X + 8, textY);
-        g.DrawString(ratingText, font, whiteBrush, rect.X + 25, textY);
+        g.DrawString("★", font, goldBrush, rect.X + (8 * uiScale), textY);
+        g.DrawString(ratingText, font, whiteBrush, rect.X + (25 * uiScale), textY);
     }
 
-    private static void DrawHallBadge(Graphics g, string hallName, int width, int height)
+    private static void DrawHallBadge(Graphics g, string hallName, int width, int height, float uiScale = 1f)
     {
-        using var font = CreatePixelFont(11.5f, FontStyle.Bold);
+        using var font = CreatePixelFont(11.5f * uiScale, FontStyle.Bold);
         SizeF measured = g.MeasureString(hallName, font);
-        int maxBadgeWidth = Math.Max(120, width - 24);
-        int badgeWidth = Math.Min((int)Math.Ceiling(measured.Width) + 18, maxBadgeWidth);
-        int badgeHeight = 26;
-        var rect = new Rectangle(12, height - badgeHeight - 12, badgeWidth, badgeHeight);
+        int maxBadgeWidth = Math.Max(120, width - (int)(24 * uiScale));
+        int badgeWidth = Math.Min((int)Math.Ceiling(measured.Width) + (int)(18 * uiScale), maxBadgeWidth);
+        int badgeHeight = (int)(26 * uiScale);
+        int edge = (int)(12 * uiScale);
+        var rect = new Rectangle(edge, height - badgeHeight - edge, badgeWidth, badgeHeight);
 
-        using GraphicsPath path = CreateRoundedRectanglePath(rect, 9);
+        using GraphicsPath path = CreateRoundedRectanglePath(rect, (int)(9 * uiScale));
         using var bgBrush = new SolidBrush(Color.FromArgb(220, 11, 15, 26));
         using var borderPen = new Pen(Color.FromArgb(120, 148, 163, 184), 1f);
         using var textBrush = new SolidBrush(Color.FromArgb(235, 241, 245, 249));
@@ -790,7 +834,7 @@ public static class CineSeatTheme
             hallName,
             font,
             textBrush,
-            new RectangleF(rect.X + 9, rect.Y, rect.Width - 16, rect.Height),
+            new RectangleF(rect.X + (9 * uiScale), rect.Y, rect.Width - (16 * uiScale), rect.Height),
             format);
     }
 

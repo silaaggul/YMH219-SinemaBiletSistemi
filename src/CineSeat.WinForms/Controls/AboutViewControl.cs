@@ -21,7 +21,7 @@ public sealed class AboutViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = Padding.Empty,
-            Padding = new Padding(28, 20, 28, 12)
+            Padding = new Padding(14, 20, 14, 6)
         };
         container.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         container.Appearance.Options.UseBackColor = true;

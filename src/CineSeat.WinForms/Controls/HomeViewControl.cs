@@ -111,7 +111,7 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(28, 20, 28, 18)
+            Padding = new Padding(14, 20, 14, 9)
         };
         heroPanel.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         heroPanel.Appearance.Options.UseBackColor = true;
@@ -404,7 +404,7 @@ public sealed class HomeViewControl : XtraUserControl
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyles.NoBorder,
             Margin = Padding.Empty,
-            Padding = new Padding(28, 8, 28, 8)
+            Padding = new Padding(14, 8, 14, 4)
         };
         sectionPanel.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         sectionPanel.Appearance.Options.UseBackColor = true;
@@ -493,7 +493,7 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
             Margin = Padding.Empty,
-            Padding = new Padding(28, 10, 28, 10)
+            Padding = new Padding(14, 10, 14, 5)
         };
         footerPanel.Appearance.BackColor = CineSeatTheme.HeaderBackground;
         footerPanel.Appearance.Options.UseBackColor = true;

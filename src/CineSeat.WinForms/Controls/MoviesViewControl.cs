@@ -36,7 +36,7 @@ public sealed class MoviesViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(28, 22, 28, 10)
+            Padding = new Padding(14, 22, 14, 5)
         };
         header.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         header.Appearance.Options.UseBackColor = true;
@@ -101,12 +101,12 @@ public sealed class MoviesViewControl : XtraUserControl
             Dock = DockStyle.Fill,
             BackColor = CineSeatTheme.BackgroundPrimary,
             AutoScroll = true,
-            AutoScrollMargin = new Size(28, 28)
+            AutoScrollMargin = new Size(14, 14)
         };
 
         _grid = new FlowLayoutPanel
         {
-            Location = new Point(28, 12),
+            Location = new Point(14, 12),
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
@@ -118,7 +118,7 @@ public sealed class MoviesViewControl : XtraUserControl
             "Aramanızla eşleşen film bulunamadı.",
             10.5f,
             CineSeatTheme.TextSecondary);
-        _emptyLabel.Location = new Point(44, 28);
+        _emptyLabel.Location = new Point(18, 28);
         _emptyLabel.Visible = false;
 
         _scroll.Controls.Add(_grid);
@@ -208,7 +208,7 @@ public sealed class MoviesViewControl : XtraUserControl
 
     private void FitGridWidth()
     {
-        int width = _scroll.ClientSize.Width - 56 - SystemInformation.VerticalScrollBarWidth - 8;
+        int width = _scroll.ClientSize.Width - 28 - SystemInformation.VerticalScrollBarWidth - 8;
         _grid.MaximumSize = new Size(Math.Max(width, MovieCardControl.DefaultCardWidth + 20), 0);
     }
 
