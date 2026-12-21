@@ -20,7 +20,6 @@ public sealed class MainForm : XtraForm
 
     private MoviesViewControl? _moviesView;
     private MyTicketsViewControl? _myTicketsView;
-    private AboutViewControl? _aboutView;
     private Control? _currentView;
     private Control? _transientView;
     private string _activeSection = "Ana Sayfa";
@@ -166,13 +165,6 @@ public sealed class MainForm : XtraForm
         ShowView(_myTicketsView, transient: false);
     }
 
-    private void ShowAbout()
-    {
-        _aboutView ??= new AboutViewControl();
-        SetActiveNavTab("Hakkında");
-        ShowView(_aboutView, transient: false);
-    }
-
     private void HandleNavigationClick(string sectionName)
     {
         switch (sectionName)
@@ -188,10 +180,6 @@ public sealed class MainForm : XtraForm
 
             case "Biletlerim":
                 ShowMyTickets();
-                break;
-
-            case "Hakkında":
-                ShowAbout();
                 break;
         }
     }
@@ -258,7 +246,7 @@ public sealed class MainForm : XtraForm
             Margin = new Padding(0)
         };
 
-        string[] navItems = { "Ana Sayfa", "Filmler", "Seanslar", "Biletlerim", "Hakkında" };
+        string[] navItems = { "Ana Sayfa", "Filmler", "Seanslar", "Biletlerim" };
         foreach (string item in navItems)
         {
             var navButton = new SimpleButton

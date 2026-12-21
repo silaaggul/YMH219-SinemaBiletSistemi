@@ -539,7 +539,7 @@ public sealed class HomeViewControl : XtraUserControl
             MinimumSize = new Size(0, 24),
             Height = 24,
             Margin = new Padding(8, 2, 8, 2),
-            Text = "Ana Sayfa   •   Filmler   •   Seanslar   •   Biletlerim   •   Hakkında"
+            Text = "Ana Sayfa   •   Filmler   •   Seanslar   •   Biletlerim"
         };
         linksLabel.Appearance.Font = CineSeatTheme.CreateFont(8.5f);
         linksLabel.Appearance.ForeColor = CineSeatTheme.TextMuted;
