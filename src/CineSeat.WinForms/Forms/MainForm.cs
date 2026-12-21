@@ -21,6 +21,7 @@ public sealed class MainForm : XtraForm
     private FlowLayoutPanel _authButtonsFlow = null!;
 
     private MoviesViewControl? _moviesView;
+    private SessionsViewControl? _sessionsView;
     private MyTicketsViewControl? _myTicketsView;
     private AuthViewControl? _authView;
     private Control? _currentView;
@@ -120,6 +121,38 @@ public sealed class MainForm : XtraForm
         ShowView(_moviesView, transient: false);
     }
 
+    private async Task ShowSessionsAsync()
+    {
+        if (_sessionsView is null)
+        {
+            _sessionsView = new SessionsViewControl(_runner);
+            _sessionsView.ScreeningSelected += (_, screening) => Navigate(() => OpenSeatSelectionAsync(screening));
+        }
+
+        await _sessionsView.LoadAsync();
+        SetActiveNavTab("Seanslar");
+        ShowView(_sessionsView, transient: false);
+    }
+
+    private async Task OpenSeatSelectionAsync(ScreeningSummaryDto screening)
+    {
+        var seatView = new SeatSelectionViewControl(_runner, screening, embeddedMode: false);
+        seatView.BackRequested += (_, _) => Navigate(ShowSessionsAsync);
+
+        try
+        {
+            await seatView.LoadAsync();
+        }
+        catch
+        {
+            seatView.Dispose();
+            throw;
+        }
+
+        SetActiveNavTab("Seanslar");
+        ShowView(seatView, transient: true);
+    }
+
     private async Task OpenFilmDetailAsync(int filmId)
     {
         FilmDetailDto film = await _runner.RunAsync<IFilmService, FilmDetailDto>(
@@ -184,8 +217,11 @@ public sealed class MainForm : XtraForm
                 break;
 
             case "Filmler":
+                Navigate(() => ShowMoviesAsync("Filmler"));
+                break;
+
             case "Seanslar":
-                Navigate(() => ShowMoviesAsync(sectionName));
+                Navigate(ShowSessionsAsync);
                 break;
 
             case "Biletlerim":
