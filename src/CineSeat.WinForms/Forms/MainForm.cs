@@ -14,19 +14,24 @@ namespace CineSeat.WinForms.Forms;
 public sealed class MainForm : XtraForm
 {
     private readonly ScopedServiceRunner _runner;
+    private readonly UserSessionService _session;
     private readonly PanelControl _contentHost;
     private readonly HomeViewControl _homeView;
     private readonly Dictionary<string, SimpleButton> _navButtons = new(StringComparer.Ordinal);
+    private FlowLayoutPanel _authButtonsFlow = null!;
 
     private MoviesViewControl? _moviesView;
     private MyTicketsViewControl? _myTicketsView;
+    private AuthViewControl? _authView;
     private Control? _currentView;
     private Control? _transientView;
     private string _activeSection = "Ana Sayfa";
 
-    public MainForm(ScopedServiceRunner runner)
+    public MainForm(ScopedServiceRunner runner, UserSessionService session)
     {
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _session.SessionChanged += OnSessionChanged;
 
         Text = "CineSeat – Sinema Bilet Satış ve Koltuk Takip Sistemi";
         StartPosition = FormStartPosition.CenterScreen;
@@ -163,6 +168,11 @@ public sealed class MainForm : XtraForm
         _myTicketsView ??= new MyTicketsViewControl(_runner);
         SetActiveNavTab("Biletlerim");
         ShowView(_myTicketsView, transient: false);
+
+        if (_session.CurrentUser is not null)
+        {
+            _ = _myTicketsView.LoadForEmailAsync(_session.CurrentUser.Email);
+        }
     }
 
     private void HandleNavigationClick(string sectionName)
@@ -278,7 +288,7 @@ public sealed class MainForm : XtraForm
         centerHost.Controls.Add(navFlow);
         centerHost.SetCell(navFlow, 0, 1);
 
-        var rightFlow = new FlowLayoutPanel
+        _authButtonsFlow = new FlowLayoutPanel
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -287,41 +297,106 @@ public sealed class MainForm : XtraForm
             Anchor = AnchorStyles.Right,
             Margin = new Padding(10, 0, 0, 0)
         };
-
-        var loginButton = new SimpleButton { Text = "Giriş Yap", Margin = new Padding(0, 0, 6, 0) };
-        CineSeatTheme.StyleSecondaryOutlineButton(loginButton, 9f, 17, 14, 34);
-        loginButton.Click += (_, _) => ShowUpcomingModuleMessage(
-            "Giriş Yap",
-            "Müşteri giriş ekranı sonraki aşamada eklenecektir.");
-
-        var registerButton = new SimpleButton { Text = "Üye Ol", Margin = new Padding(0) };
-        CineSeatTheme.StylePrimaryGoldButton(registerButton, 9f, 17, 16, 34);
-        registerButton.Click += (_, _) => ShowUpcomingModuleMessage(
-            "Üye Ol",
-            "Müşteri üyelik ve hızlı bilet profili ekranı sonraki aşamada eklenecektir.");
-
-        rightFlow.Controls.Add(loginButton);
-        rightFlow.Controls.Add(registerButton);
+        RefreshAuthButtons();
 
         layout.Controls.Add(brandLabel);
         layout.SetCell(brandLabel, 0, 0);
         layout.Controls.Add(centerHost);
         layout.SetCell(centerHost, 0, 1);
-        layout.Controls.Add(rightFlow);
-        layout.SetCell(rightFlow, 0, 2);
+        layout.Controls.Add(_authButtonsFlow);
+        layout.SetCell(_authButtonsFlow, 0, 2);
 
         navbar.Controls.Add(layout);
         return navbar;
     }
 
-    private void ShowUpcomingModuleMessage(string title, string message)
+    private void RefreshAuthButtons()
     {
-        XtraMessageBox.Show(
-            this,
-            message,
-            $"CineSeat – {title}",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
+        _authButtonsFlow.SuspendLayout();
+        foreach (Control existing in _authButtonsFlow.Controls.Cast<Control>().ToList())
+        {
+            existing.Dispose();
+        }
+
+        _authButtonsFlow.Controls.Clear();
+
+        UserSessionInfo? user = _session.CurrentUser;
+        if (user is null)
+        {
+            var loginButton = new SimpleButton { Text = "Giriş Yap", Margin = new Padding(0, 0, 6, 0) };
+            CineSeatTheme.StyleSecondaryOutlineButton(loginButton, 9f, 17, 14, 34);
+            loginButton.Click += (_, _) => ShowAuthView(AuthViewMode.Login);
+
+            var registerButton = new SimpleButton { Text = "Üye Ol", Margin = new Padding(0) };
+            CineSeatTheme.StylePrimaryGoldButton(registerButton, 9f, 17, 16, 34);
+            registerButton.Click += (_, _) => ShowAuthView(AuthViewMode.Register);
+
+            _authButtonsFlow.Controls.Add(loginButton);
+            _authButtonsFlow.Controls.Add(registerButton);
+        }
+        else
+        {
+            var profileButton = new SimpleButton
+            {
+                Text = user.FullName,
+                Margin = new Padding(0, 0, 6, 0)
+            };
+            CineSeatTheme.StyleSecondaryOutlineButton(profileButton, 9f, 17, 14, 34);
+            profileButton.Appearance.ForeColor = CineSeatTheme.GoldPrimary;
+            profileButton.Appearance.BorderColor = CineSeatTheme.GoldBorder;
+            profileButton.Click += (_, _) => ShowMyTickets();
+
+            var logoutButton = new SimpleButton { Text = "Çıkış Yap", Margin = new Padding(0) };
+            CineSeatTheme.StyleSecondaryOutlineButton(logoutButton, 9f, 17, 14, 34);
+            logoutButton.Click += (_, _) => _session.Logout();
+
+            _authButtonsFlow.Controls.Add(profileButton);
+            _authButtonsFlow.Controls.Add(logoutButton);
+        }
+
+        _authButtonsFlow.ResumeLayout(performLayout: true);
+    }
+
+    private void ShowAuthView(AuthViewMode mode)
+    {
+        if (_authView is null)
+        {
+            _authView = new AuthViewControl(_session, mode);
+            _authView.BackHomeRequested += (_, _) => ShowHome();
+            _authView.AuthCompleted += (_, _) => ShowHome();
+        }
+        else
+        {
+            _authView.SetMode(mode);
+        }
+
+        SetActiveNavTab(string.Empty);
+        ShowView(_authView, transient: false);
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        RefreshAuthButtons();
+
+        if (_session.CurrentUser is not null && ReferenceEquals(_currentView, _myTicketsView) && _myTicketsView is not null)
+        {
+            _ = _myTicketsView.LoadForEmailAsync(_session.CurrentUser.Email);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _session.SessionChanged -= OnSessionChanged;
+        }
+
+        base.Dispose(disposing);
     }
 
     private void ShowError(string title, string message)

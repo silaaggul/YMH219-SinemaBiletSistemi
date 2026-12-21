@@ -1038,7 +1038,15 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             filmMetaLine = _map.HallFormat;
         }
 
-        using var checkout = new CheckoutForm(_map, picked, _ticketType, total, filmMetaLine);
+        UserSessionInfo? currentUser = UserSessionService.Instance?.CurrentUser;
+        using var checkout = new CheckoutForm(
+            _map,
+            picked,
+            _ticketType,
+            total,
+            filmMetaLine,
+            currentUser?.FullName,
+            currentUser?.Email);
         if (checkout.ShowDialog(FindForm()) != DialogResult.OK)
         {
             return;

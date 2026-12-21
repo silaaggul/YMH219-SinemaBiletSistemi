@@ -22,6 +22,7 @@ internal static class Program
         var services = new ServiceCollection();
         services.AddCineSeatInfrastructure(connectionString);
         services.AddSingleton<ScopedServiceRunner>();
+        services.AddSingleton(_ => new UserSessionService(connectionString));
         services.AddScoped<MainForm>();
 
         using ServiceProvider serviceProvider = services.BuildServiceProvider();

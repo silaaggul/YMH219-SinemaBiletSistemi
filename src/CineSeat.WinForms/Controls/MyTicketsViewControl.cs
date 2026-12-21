@@ -180,6 +180,17 @@ public sealed class MyTicketsViewControl : XtraUserControl
         }
     }
 
+    public async Task LoadForEmailAsync(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return;
+        }
+
+        _queryEdit.Text = email.Trim();
+        await ExecuteSearchAsync(_queryEdit.Text);
+    }
+
     private async void OnSearchClicked(object? sender, EventArgs e)
     {
         await ExecuteSearchAsync(_queryEdit.Text);
