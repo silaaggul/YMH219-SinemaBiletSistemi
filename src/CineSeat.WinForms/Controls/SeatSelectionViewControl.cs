@@ -365,11 +365,11 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         var typeOuterBox = new PanelControl
         {
             Dock = DockStyle.Fill,
-            AutoSize = false,
-            Height = 88,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(0, 88),
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(5)
+            Padding = new Padding(6)
         };
         typeOuterBox.Appearance.BackColor = Color.FromArgb(11, 16, 27);
         typeOuterBox.Appearance.Options.UseBackColor = true;
@@ -386,9 +386,11 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         var typesGrid = new TablePanel
         {
             Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = Color.FromArgb(11, 16, 27)
         };
-        typesGrid.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Relative, 1f));
+        typesGrid.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));
         typesGrid.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
         typesGrid.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
 
@@ -634,17 +636,19 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         var card = new PanelControl
         {
             Dock = DockStyle.Fill,
-            AutoSize = false,
-            Height = 76,
-            MinimumSize = new Size(0, 76),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 74),
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(14, 12, 10, 10)
+            Padding = new Padding(14, 14, 12, 14)
         };
         card.Appearance.Options.UseBackColor = true;
 
         innerStack = new TablePanel
         {
-            Dock = DockStyle.Fill
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink
         };
         innerStack.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
 
@@ -655,7 +659,7 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         subtitleLabel.Dock = DockStyle.Fill;
 
         innerStack.AddAutoRow(titleLabel, new Padding(0, 0, 0, 6));
-        innerStack.AddAutoRow(subtitleLabel);
+        innerStack.AddAutoRow(subtitleLabel, new Padding(0, 0, 0, 2));
         card.Controls.Add(innerStack);
 
         card.Paint += (_, e) =>
@@ -1022,15 +1026,19 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         }
 
         decimal total = CalculateTotal(picked);
-        string ticketTypeText = _ticketType == TicketType.Student ? "Öğrenci" : "Tam Bilet";
-        string summary =
-            $"Film: {_filmValue.Text}\n"
-            + $"Salon: {_map.HallName}\n"
-            + $"Seans: {_map.StartTime.ToString("dd MMMM • HH:mm", Tr)}\n"
-            + $"Bilet Tipi: {ticketTypeText}\n"
-            + $"Koltuklar: {string.Join(", ", picked.Select(s => s.SeatCode))}";
+        string? filmMetaLine = null;
+        try
+        {
+            FilmDetailDto detail = await _runner.RunAsync<IFilmService, FilmDetailDto>(
+                service => service.GetFilmDetailAsync(_map.FilmId));
+            filmMetaLine = $"{detail.FormattedDuration} • {detail.Genres}";
+        }
+        catch
+        {
+            filmMetaLine = _map.HallFormat;
+        }
 
-        using var checkout = new CheckoutForm(summary, CineSeatTheme.FormatPrice(total));
+        using var checkout = new CheckoutForm(_map, picked, _ticketType, total, filmMetaLine);
         if (checkout.ShowDialog(FindForm()) != DialogResult.OK)
         {
             return;
@@ -1045,6 +1053,11 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             TicketType: _ticketType,
             MarkAsPaidImmediately: true);
 
+        string bookedFilmDisplay = _filmValue.Text;
+        string bookedHallName = _map.HallName;
+        string bookedTimeText = _map.StartTime.ToString("HH:mm", Tr);
+        TicketType bookedTicketType = _ticketType;
+
         SetBusy(true);
         try
         {
@@ -1055,15 +1068,13 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             await LoadAsync();
             BookingCompleted?.Invoke(this, EventArgs.Empty);
 
-            string lines = string.Join(
-                "\n",
-                tickets.Select(t => $"{t.PnrCode}  –  Koltuk {t.SeatCode}  –  {CineSeatTheme.FormatPrice(t.FinalPrice)}"));
-            XtraMessageBox.Show(
+            BookingConfirmationForm.ShowModal(
                 FindForm(),
-                $"Biletiniz başarıyla oluşturuldu!\n\n{lines}\n\nToplam: {CineSeatTheme.FormatPrice(tickets.Sum(t => t.FinalPrice))}\n\nPNR kodunuzu saklayın.",
-                "CineSeat – Bilet Oluşturuldu",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+                bookedFilmDisplay,
+                bookedHallName,
+                bookedTimeText,
+                bookedTicketType,
+                tickets);
         }
         catch (SeatAlreadyBookedException ex)
         {
