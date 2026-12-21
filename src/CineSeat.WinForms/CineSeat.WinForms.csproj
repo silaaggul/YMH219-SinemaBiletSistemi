@@ -20,6 +20,7 @@
     <PackageReference Include="DevExpress.Win" Version="26.1.7" />
     <PackageReference Include="DevExpress.Win.BonusSkins" Version="26.1.7" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
   </ItemGroup>
 
   <ItemGroup>

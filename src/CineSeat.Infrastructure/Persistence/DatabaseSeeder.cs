@@ -7,6 +7,25 @@ namespace CineSeat.Infrastructure.Persistence;
 public static class DatabaseSeeder
 {
     private const string DemoCustomerEmail = "demo.doluluk@cineseat.local";
+    private const string FallbackTrailerUrl = "https://www.youtube.com/watch?v=Way9Dexny3w";
+
+    private static readonly Dictionary<string, string> DefaultTrailerUrlsByTitle = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Dune"] = "https://www.youtube.com/watch?v=Way9Dexny3w",
+        ["The Dark Knight"] = "https://www.youtube.com/watch?v=EXeTwQWrcwY",
+        ["Inception"] = "https://www.youtube.com/watch?v=YoHD9XEInc0",
+        ["Interstellar"] = "https://www.youtube.com/watch?v=zSWdZVtXT7E",
+        ["Oppenheimer"] = "https://www.youtube.com/watch?v=uYPbbksJxIg",
+        ["Avatar"] = "https://www.youtube.com/watch?v=d9MyW72ELq0",
+        ["Ters Yüz 2"] = "https://www.youtube.com/watch?v=LEjhY15eCx0",
+        ["The Batman"] = "https://www.youtube.com/watch?v=mqqft2x_Aa4",
+        ["Ayla"] = "https://www.youtube.com/watch?v=1gC-22y6V0M",
+        ["G.O.R.A."] = "https://www.youtube.com/watch?v=TvR5f1f6e3E",
+        ["Kış Uykusu"] = "https://www.youtube.com/watch?v=0Q0oX4uX7uM",
+        ["Örümcek-Adam"] = "https://www.youtube.com/watch?v=cqGjhVJWtEg",
+        ["La La Land"] = "https://www.youtube.com/watch?v=0pdqf4P9MB8",
+        ["1 Erkeği 10 Günde Nasıl Kaybedersin"] = "https://www.youtube.com/watch?v=2ZMGk_YlCDg"
+    };
 
     public static async Task SeedAsync(
         CineSeatDbContext context,
@@ -16,6 +35,7 @@ public static class DatabaseSeeder
 
         if (await context.Halls.AnyAsync(cancellationToken) || await context.Films.AnyAsync(cancellationToken))
         {
+            await EnsureFilmTrailersAsync(context, cancellationToken);
             return;
         }
 
@@ -172,6 +192,7 @@ public static class DatabaseSeeder
             durationMinutes: 125,
             imdbRating: 8.3m,
             posterPath: "Assets/Posters/ayla.jpg",
+            trailerUrl: DefaultTrailerUrlsByTitle["Ayla"],
             isFeatured: false);
 
         Film gora = Film.Create(
@@ -184,6 +205,7 @@ public static class DatabaseSeeder
             durationMinutes: 127,
             imdbRating: 8.0m,
             posterPath: "Assets/Posters/gora.jpg",
+            trailerUrl: DefaultTrailerUrlsByTitle["G.O.R.A."],
             isFeatured: false);
 
         Film kisUykusu = Film.Create(
@@ -196,6 +218,7 @@ public static class DatabaseSeeder
             durationMinutes: 196,
             imdbRating: 8.0m,
             posterPath: "Assets/Posters/kis-uykusu.jpg",
+            trailerUrl: DefaultTrailerUrlsByTitle["Kış Uykusu"],
             isFeatured: false);
 
         Film spiderMan = Film.Create(
@@ -209,6 +232,7 @@ public static class DatabaseSeeder
             durationMinutes: 140,
             imdbRating: 8.6m,
             posterPath: "Assets/Posters/spider-man-across-spider-verse.jpg",
+            trailerUrl: DefaultTrailerUrlsByTitle["Örümcek-Adam"],
             isFeatured: false);
 
         Film laLaLand = Film.Create(
@@ -221,6 +245,7 @@ public static class DatabaseSeeder
             durationMinutes: 128,
             imdbRating: 8.0m,
             posterPath: "Assets/Posters/la-la-land.jpg",
+            trailerUrl: DefaultTrailerUrlsByTitle["La La Land"],
             isFeatured: false);
 
         Film howToLose = Film.Create(
@@ -234,6 +259,7 @@ public static class DatabaseSeeder
             durationMinutes: 116,
             imdbRating: 6.5m,
             posterPath: "Assets/Posters/how-to-lose-a-guy.jpg",
+            trailerUrl: DefaultTrailerUrlsByTitle["1 Erkeği 10 Günde Nasıl Kaybedersin"],
             isFeatured: true);
 
         Film[] films =
@@ -425,6 +451,47 @@ public static class DatabaseSeeder
             .Take(targetCount)
             .Select(s => s.SeatCode)
             .ToList();
+    }
+
+    private static async Task EnsureFilmTrailersAsync(
+        CineSeatDbContext context,
+        CancellationToken cancellationToken)
+    {
+        List<Film> films = await context.Films.ToListAsync(cancellationToken);
+        bool updated = false;
+
+        foreach (Film film in films)
+        {
+            if (!string.IsNullOrWhiteSpace(film.TrailerUrl))
+            {
+                continue;
+            }
+
+            string trailerUrl = DefaultTrailerUrlsByTitle.TryGetValue(film.Title.Trim(), out string? mapped)
+                ? mapped
+                : FallbackTrailerUrl;
+
+            film.UpdateDetails(
+                title: film.Title,
+                description: film.Description,
+                genres: film.Genres,
+                director: film.Director,
+                cast: film.Cast,
+                releaseYear: film.ReleaseYear,
+                durationMinutes: film.DurationMinutes,
+                imdbRating: film.ImdbRating,
+                subtitle: film.Subtitle,
+                posterPath: film.PosterPath,
+                trailerUrl: trailerUrl,
+                isFeatured: film.IsFeatured);
+
+            updated = true;
+        }
+
+        if (updated)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private static int ComputeStableHash(string value)

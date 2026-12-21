@@ -1,10 +1,10 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using CineSeat.Application.DTOs;
 using CineSeat.Application.Interfaces;
+using CineSeat.WinForms.Forms;
 using CineSeat.WinForms.Services;
 using CineSeat.WinForms.Theme;
 using DevExpress.LookAndFeel;
@@ -800,21 +800,8 @@ public sealed class FilmDetailViewControl : XtraUserControl
             && Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
             && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
         {
-            try
-            {
-                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-                return;
-            }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show(
-                    FindForm(),
-                    $"Fragman açılamadı:\n{ex.Message}",
-                    "CineSeat – Fragman",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
-            }
+            TrailerModalForm.ShowModal(FindForm(), _film.Title, _film.Subtitle, uri.AbsoluteUri);
+            return;
         }
 
         XtraMessageBox.Show(
