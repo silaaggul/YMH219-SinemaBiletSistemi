@@ -510,8 +510,9 @@ public static class CineSeatTheme
         bool isSpotlight = false,
         float uiScale = 1f)
     {
-        int width = Math.Max(size.Width, 240);
-        int height = Math.Max(size.Height, 160);
+        // Bitmap kutuyla aynı boyutta olmalı; büyük bir alt sınır dar kutularda görseli ezer
+        int width = Math.Max(size.Width, 8);
+        int height = Math.Max(size.Height, 8);
 
         var bitmap = new Bitmap(width, height);
         bitmap.SetResolution(96f, 96f);
@@ -521,10 +522,7 @@ public static class CineSeatTheme
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
-        using (Bitmap poster = LoadFilmPoster(film, isBackdrop: false))
-        {
-            DrawImageCover(g, poster, new Rectangle(0, 0, width, height));
-        }
+        DrawPosterFromSource(g, film, new Rectangle(0, 0, width, height));
 
         // Alt kısma kartla yumuşak bütünleşen koyu sinematik gradyan
         using (var bottomFade = new LinearGradientBrush(
@@ -553,6 +551,43 @@ public static class CineSeatTheme
         }
 
         return bitmap;
+    }
+
+    /// <summary>
+    /// Afişi orijinal dosyasından tek adımda (tek yeniden örnekleme) hedef alana crop-to-fill çizer.
+    /// </summary>
+    private static void DrawPosterFromSource(Graphics g, FilmSummaryDto film, Rectangle target)
+    {
+        EnsureRuntimePosters();
+        string cacheKey = $"source:{film.Id}:{film.Title}:{film.PosterPath}";
+
+        lock (PosterCacheLock)
+        {
+            if (!PosterCache.TryGetValue(cacheKey, out Image? source) || source is null)
+            {
+                source = TryLoadPosterImage(film.PosterPath)
+                    ?? TryLoadPosterImage(ResolvePosterPathByTitle(film.Title));
+
+                if (source is not null)
+                {
+                    var options = new MemoryCacheEntryOptions()
+                        .SetSlidingExpiration(TimeSpan.FromMinutes(30))
+                        .RegisterPostEvictionCallback((_, value, _, _) => (value as IDisposable)?.Dispose());
+
+                    PosterCache.Set(cacheKey, source, options);
+                }
+            }
+
+            if (source is not null)
+            {
+                DrawImageCover(g, source, target);
+                return;
+            }
+        }
+
+        // Dosya yoksa üretilen sahne illüstrasyonu kullanılır
+        using Bitmap fallback = LoadFilmPoster(film, isBackdrop: false);
+        DrawImageCover(g, fallback, target);
     }
 
     private static bool HasLocalPoster(FilmSummaryDto film)

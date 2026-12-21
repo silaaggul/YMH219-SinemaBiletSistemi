@@ -21,6 +21,7 @@ public sealed class HomeViewControl : XtraUserControl
     private readonly PanelControl _featuredSectionPanel;
     private readonly PanelControl _footerSectionPanel;
     private readonly LabelControl _emptyStateLabel;
+    private TablePanel _featuredHeader = null!;
 
     private readonly List<FilmSummaryDto> _featuredFilms = new();
     private readonly Bitmap?[] _slotBitmaps = new Bitmap?[5];
@@ -111,7 +112,7 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(14, 20, 14, 9)
+            Padding = new Padding(8, 8, 8, 4)
         };
         heroPanel.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         heroPanel.Appearance.Options.UseBackColor = true;
@@ -150,7 +151,7 @@ public sealed class HomeViewControl : XtraUserControl
         {
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Margin = new Padding(0, 0, 0, 12),
+            Margin = new Padding(0, 0, 0, 6),
             Text = "IMAX & VIP Salonlarda Gösterimde"
         };
         topSubtitleLabel.Appearance.Font = CineSeatTheme.CreateFont(9f);
@@ -165,7 +166,7 @@ public sealed class HomeViewControl : XtraUserControl
         {
             Dock = DockStyle.Fill,
             BackColor = CineSeatTheme.BackgroundPrimary,
-            Padding = new Padding(0, 4, 0, 8)
+            Padding = new Padding(0, 2, 0, 4)
         };
         carouselTable.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Relative, 1f));
         carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));
@@ -277,6 +278,10 @@ public sealed class HomeViewControl : XtraUserControl
 
             _carouselSlots[slotIndex] = picture;
 
+            // Kutu boyutu değiştikçe afiş, gerçek piksel boyutunda yeniden çizilir
+            int capturedSlot = slotIndex;
+            picture.SizeChanged += (_, _) => RenderSlot(capturedSlot);
+
             if (slotIndex == 2)
             {
                 centerSpotlightFrame.Controls.Add(picture);
@@ -307,7 +312,7 @@ public sealed class HomeViewControl : XtraUserControl
         {
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Margin = new Padding(0, 14, 0, 2),
+            Margin = new Padding(0, 6, 0, 0),
             Text = "✦"
         };
         emblemLabel.Appearance.Font = CineSeatTheme.CreateFont(12f, FontStyle.Bold);
@@ -322,7 +327,7 @@ public sealed class HomeViewControl : XtraUserControl
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.Vertical,
             AllowHtmlString = true,
-            Margin = new Padding(0, 2, 0, 6),
+            Margin = new Padding(0, 0, 0, 4),
             Text = "<b><color=#FFFFFF>Sinemanın </color><color=#F5B700>Büyülü Dünyası</color></b>"
         };
         heroHeading.Appearance.Font = CineSeatTheme.CreateFont(20f, FontStyle.Bold);
@@ -335,7 +340,7 @@ public sealed class HomeViewControl : XtraUserControl
         {
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Margin = new Padding(0, 0, 0, 14),
+            Margin = new Padding(0, 0, 0, 8),
             Text = "En sevdiğin filmleri keşfet, seansını seç ve koltuğunu anında ayırt."
         };
         heroDescription.Appearance.Font = CineSeatTheme.CreateFont(9.5f);
@@ -352,7 +357,7 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = CineSeatTheme.BackgroundPrimary,
-            Margin = new Padding(0, 2, 0, 6)
+            Margin = new Padding(0, 0, 0, 4)
         };
         ctaHost.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));
         ctaHost.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
@@ -404,7 +409,7 @@ public sealed class HomeViewControl : XtraUserControl
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyles.NoBorder,
             Margin = Padding.Empty,
-            Padding = new Padding(14, 8, 14, 4)
+            Padding = new Padding(8, 4, 8, 2)
         };
         sectionPanel.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         sectionPanel.Appearance.Options.UseBackColor = true;
@@ -415,7 +420,7 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = CineSeatTheme.BackgroundPrimary,
-            Padding = new Padding(0, 4, 0, 12)
+            Padding = new Padding(0, 2, 0, 6)
         };
         headerTable.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));
         headerTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
@@ -474,12 +479,13 @@ public sealed class HomeViewControl : XtraUserControl
             BackColor = CineSeatTheme.BackgroundPrimary,
             WrapContents = true,
             AutoScroll = false,
-            Padding = new Padding(0, 6, 0, 0)
+            Padding = new Padding(0, 2, 0, 0)
         };
 
         sectionPanel.Controls.Add(featuredCardsPanel);
         sectionPanel.Controls.Add(emptyStateLabel);
         sectionPanel.Controls.Add(headerTable);
+        _featuredHeader = headerTable;
 
         return sectionPanel;
     }
@@ -493,7 +499,7 @@ public sealed class HomeViewControl : XtraUserControl
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
             Margin = Padding.Empty,
-            Padding = new Padding(14, 10, 14, 5)
+            Padding = new Padding(8, 6, 8, 4)
         };
         footerPanel.Appearance.BackColor = CineSeatTheme.HeaderBackground;
         footerPanel.Appearance.Options.UseBackColor = true;
@@ -589,34 +595,35 @@ public sealed class HomeViewControl : XtraUserControl
 
         _spotlightActionButton.Enabled = true;
 
-        Size[] renderSizes =
+        for (int slotIndex = 0; slotIndex < _carouselSlots.Length; slotIndex++)
         {
-            new Size(240, 300),
-            new Size(280, 340),
-            new Size(420, 340),
-            new Size(280, 340),
-            new Size(240, 300)
-        };
-
-        for (int slotIndex = 0; slotIndex < 5; slotIndex++)
-        {
-            int offset = slotIndex - 2;
-            int filmIndex = ((_spotlightIndex + offset) % _featuredFilms.Count + _featuredFilms.Count)
-                % _featuredFilms.Count;
-
-            FilmSummaryDto film = _featuredFilms[filmIndex];
-            Bitmap newBitmap = CineSeatTheme.CreateFilmVisual(
-                film,
-                renderSizes[slotIndex],
-                showBadges: false,
-                isSpotlight: true);
-
-            _carouselSlots[slotIndex].Image = newBitmap;
-            _slotBitmaps[slotIndex]?.Dispose();
-            _slotBitmaps[slotIndex] = newBitmap;
+            RenderSlot(slotIndex);
         }
 
         _centerSpotlightFrame.Invalidate();
+    }
+
+    private void RenderSlot(int slotIndex)
+    {
+        PictureEdit slot = _carouselSlots[slotIndex];
+        if (_featuredFilms.Count == 0 || slot.ClientSize.Width <= 0 || slot.ClientSize.Height <= 0)
+        {
+            return;
+        }
+
+        int offset = slotIndex - 2;
+        int filmIndex = ((_spotlightIndex + offset) % _featuredFilms.Count + _featuredFilms.Count)
+            % _featuredFilms.Count;
+
+        Bitmap newBitmap = CineSeatTheme.CreateFilmVisual(
+            _featuredFilms[filmIndex],
+            slot.ClientSize,
+            showBadges: false,
+            isSpotlight: true);
+
+        slot.Image = newBitmap;
+        _slotBitmaps[slotIndex]?.Dispose();
+        _slotBitmaps[slotIndex] = newBitmap;
     }
 
     private void RenderFeaturedCards()
@@ -658,7 +665,7 @@ public sealed class HomeViewControl : XtraUserControl
         }
 
         // Dikey kaydırma çubuğu açıldığında sağ kenar kesilmesini önleyen güvenli genişlik
-        int targetWidth = Math.Max(viewportWidth - SystemInformation.VerticalScrollBarWidth - 10, 680);
+        int targetWidth = Math.Max(viewportWidth - SystemInformation.VerticalScrollBarWidth - 2, 680);
         if (_pageLayout.Width != targetWidth)
         {
             _pageLayout.MinimumSize = Size.Empty;
@@ -669,13 +676,13 @@ public sealed class HomeViewControl : XtraUserControl
 
         RecalculateFeaturedGridHeight(targetWidth);
 
-        // İçerik ve kaydırma alanını tam olarak footer'ın altına (Bottom + 16) sabitle
+        // İçerik ve kaydırma alanını tam olarak footer'ın altına (Bottom + 8) sabitle
         _pageLayout.PerformLayout();
         int contentBottom = Math.Max(_footerSectionPanel.Bottom, _pageLayout.PreferredSize.Height);
         if (contentBottom > 0)
         {
             _pageLayout.Height = contentBottom;
-            _scrollContainer.AutoScrollMinSize = new Size(0, contentBottom + 16);
+            _scrollContainer.AutoScrollMinSize = new Size(0, contentBottom + 8);
         }
     }
 
@@ -712,8 +719,7 @@ public sealed class HomeViewControl : XtraUserControl
             + _featuredCardsPanel.Padding.Top;
         int gridHeight = measuredBottom > 0 ? measuredBottom : fallbackGridHeight;
 
-        int headerHeight = 46;
-        _featuredSectionPanel.Height = headerHeight + gridHeight + _featuredSectionPanel.Padding.Vertical + 4;
+        _featuredSectionPanel.Height = _featuredHeader.Height + gridHeight + _featuredSectionPanel.Padding.Vertical + 4;
     }
 
     protected override void Dispose(bool disposing)

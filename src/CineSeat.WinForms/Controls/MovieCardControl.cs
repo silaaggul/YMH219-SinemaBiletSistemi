@@ -11,8 +11,9 @@ namespace CineSeat.WinForms.Controls;
 
 public sealed class MovieCardControl : XtraUserControl
 {
-    public const int DefaultCardWidth = 252;
-    public const int DefaultCardHeight = 338;
+    public const int DefaultCardWidth = 300;
+    public const int DefaultCardHeight = 450;
+    private const int PosterHeight = 250;
 
     private readonly FilmSummaryDto _film;
     private readonly PanelControl _cardContainer;
@@ -30,8 +31,8 @@ public sealed class MovieCardControl : XtraUserControl
         _film = film ?? throw new ArgumentNullException(nameof(film));
 
         Size = new Size(DefaultCardWidth, DefaultCardHeight);
-        MinimumSize = new Size(224, 316);
-        Margin = new Padding(0, 0, 14, 16);
+        MinimumSize = new Size(242, 410);
+        Margin = new Padding(0, 0, 10, 10);
         BackColor = CineSeatTheme.BackgroundPrimary;
         Cursor = Cursors.Hand;
 
@@ -49,7 +50,7 @@ public sealed class MovieCardControl : XtraUserControl
         _posterEdit = new PictureEdit
         {
             Dock = DockStyle.Top,
-            Height = 172,
+            Height = PosterHeight,
             BorderStyle = BorderStyles.NoBorder,
             Cursor = Cursors.Hand
         };
@@ -60,14 +61,9 @@ public sealed class MovieCardControl : XtraUserControl
         _posterEdit.Properties.Appearance.BackColor = CineSeatTheme.SurfaceCard;
         _posterEdit.Properties.Appearance.Options.UseBackColor = true;
 
-        // Görsel, kutuya tam uyan 2x çözünürlükte (250x172 -> 500x344) crop-to-fill ile üretilir; ezilme olmaz
-        _posterBitmap = CineSeatTheme.CreateFilmVisual(
-            _film,
-            new Size((DefaultCardWidth - 2) * 2, 172 * 2),
-            showBadges: true,
-            isSpotlight: false,
-            uiScale: 2f);
-        _posterEdit.Image = _posterBitmap;
+        // Afiş, kutunun gerçek (DPI ölçekli) piksel boyutunda crop-to-fill ile çizilir; ezilme olmaz
+        _posterEdit.SizeChanged += (_, _) => RenderPoster();
+        RenderPoster();
 
         _infoLayout = new TablePanel
         {
@@ -183,6 +179,26 @@ public sealed class MovieCardControl : XtraUserControl
         Controls.Add(_cardContainer);
 
         WireHoverAndClick(this);
+    }
+
+    private void RenderPoster()
+    {
+        Size size = _posterEdit.ClientSize;
+        if (size.Width <= 0 || size.Height <= 0 || _posterBitmap?.Size == size)
+        {
+            return;
+        }
+
+        Bitmap newBitmap = CineSeatTheme.CreateFilmVisual(
+            _film,
+            size,
+            showBadges: true,
+            isSpotlight: false,
+            uiScale: DeviceDpi / 96f);
+
+        _posterEdit.Image = newBitmap;
+        _posterBitmap?.Dispose();
+        _posterBitmap = newBitmap;
     }
 
     private void WireHoverAndClick(Control root)

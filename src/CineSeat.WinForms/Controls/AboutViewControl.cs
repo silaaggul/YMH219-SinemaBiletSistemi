@@ -21,7 +21,7 @@ public sealed class AboutViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = Padding.Empty,
-            Padding = new Padding(14, 20, 14, 6)
+            Padding = new Padding(8, 8, 8, 4)
         };
         container.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         container.Appearance.Options.UseBackColor = true;
@@ -35,14 +35,14 @@ public sealed class AboutViewControl : XtraUserControl
         };
         stack.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
 
-        stack.AddAutoRow(BuildHeroCard(), new Padding(0, 0, 0, 18));
-        stack.AddAutoRow(BuildTechStackCard(), new Padding(0, 0, 0, 18));
-        stack.AddAutoRow(BuildArchitectureCard(), new Padding(0, 0, 0, 18));
+        stack.AddAutoRow(BuildHeroCard(), new Padding(0, 0, 0, 8));
+        stack.AddAutoRow(BuildTechStackCard(), new Padding(0, 0, 0, 8));
+        stack.AddAutoRow(BuildArchitectureCard(), new Padding(0, 0, 0, 8));
         stack.AddAutoRow(BuildFeaturesCard());
 
         container.Controls.Add(stack);
         _page.AddRow(container);
-        _page.ClampScrollHeight(16);
+        _page.ClampScrollHeight(8);
         Controls.Add(_page);
     }
 
@@ -54,7 +54,7 @@ public sealed class AboutViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(24, 20, 24, 20)
+            Padding = new Padding(16, 12, 16, 12)
         };
         card.Appearance.BackColor = CineSeatTheme.SurfaceCard;
         card.Appearance.Options.UseBackColor = true;
@@ -112,8 +112,8 @@ public sealed class AboutViewControl : XtraUserControl
             wrap: true);
         summary.Dock = DockStyle.Fill;
 
-        stack.AddAutoRow(courseChip, new Padding(0, 0, 0, 12));
-        stack.AddAutoRow(title, new Padding(0, 0, 0, 10));
+        stack.AddAutoRow(courseChip, new Padding(0, 0, 0, 8));
+        stack.AddAutoRow(title, new Padding(0, 0, 0, 6));
         stack.AddAutoRow(summary);
         return card;
     }
@@ -128,7 +128,7 @@ public sealed class AboutViewControl : XtraUserControl
             CineSeatTheme.TextPrimary,
             FontStyle.Bold,
             html: true);
-        stack.AddAutoRow(heading, new Padding(0, 0, 0, 14));
+        stack.AddAutoRow(heading, new Padding(0, 0, 0, 8));
 
         var chips = new FlowLayoutPanel
         {
@@ -159,7 +159,7 @@ public sealed class AboutViewControl : XtraUserControl
                 CineSeatTheme.SurfaceElevated,
                 9f,
                 FontStyle.Bold);
-            chip.Margin = new Padding(0, 0, 10, 10);
+            chip.Margin = new Padding(0, 0, 8, 6);
             chips.Controls.Add(chip);
         }
 
@@ -177,7 +177,7 @@ public sealed class AboutViewControl : XtraUserControl
             CineSeatTheme.TextPrimary,
             FontStyle.Bold,
             html: true);
-        stack.AddAutoRow(heading, new Padding(0, 0, 0, 12));
+        stack.AddAutoRow(heading, new Padding(0, 0, 0, 8));
 
         (string Layer, string Description)[] layers =
         {
@@ -214,7 +214,7 @@ public sealed class AboutViewControl : XtraUserControl
             CineSeatTheme.TextPrimary,
             FontStyle.Bold,
             html: true);
-        stack.AddAutoRow(heading, new Padding(0, 0, 0, 12));
+        stack.AddAutoRow(heading, new Padding(0, 0, 0, 8));
 
         string[] features =
         {

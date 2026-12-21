@@ -36,7 +36,7 @@ public sealed class MoviesViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(14, 22, 14, 5)
+            Padding = new Padding(8, 8, 8, 4)
         };
         header.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         header.Appearance.Options.UseBackColor = true;
@@ -74,7 +74,7 @@ public sealed class MoviesViewControl : XtraUserControl
             wrap: true);
         descriptionLabel.Dock = DockStyle.Fill;
 
-        titleStack.AddAutoRow(_titleLabel, new Padding(0, 0, 0, 6));
+        titleStack.AddAutoRow(_titleLabel, new Padding(0, 0, 0, 2));
         titleStack.AddAutoRow(descriptionLabel, new Padding(0, 0, 24, 0));
 
         _searchEdit = new TextEdit
@@ -101,12 +101,12 @@ public sealed class MoviesViewControl : XtraUserControl
             Dock = DockStyle.Fill,
             BackColor = CineSeatTheme.BackgroundPrimary,
             AutoScroll = true,
-            AutoScrollMargin = new Size(14, 14)
+            AutoScrollMargin = new Size(8, 8)
         };
 
         _grid = new FlowLayoutPanel
         {
-            Location = new Point(14, 12),
+            Location = new Point(8, 4),
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
@@ -118,7 +118,7 @@ public sealed class MoviesViewControl : XtraUserControl
             "Aramanızla eşleşen film bulunamadı.",
             10.5f,
             CineSeatTheme.TextSecondary);
-        _emptyLabel.Location = new Point(18, 28);
+        _emptyLabel.Location = new Point(10, 16);
         _emptyLabel.Visible = false;
 
         _scroll.Controls.Add(_grid);
@@ -208,7 +208,7 @@ public sealed class MoviesViewControl : XtraUserControl
 
     private void FitGridWidth()
     {
-        int width = _scroll.ClientSize.Width - 28 - SystemInformation.VerticalScrollBarWidth - 8;
+        int width = _scroll.ClientSize.Width - 16 - SystemInformation.VerticalScrollBarWidth;
         _grid.MaximumSize = new Size(Math.Max(width, MovieCardControl.DefaultCardWidth + 20), 0);
     }
 
