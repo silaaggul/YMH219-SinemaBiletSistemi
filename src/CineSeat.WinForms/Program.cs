@@ -50,6 +50,7 @@ internal static class Program
         CineSeatDbContext dbContext = initScope.ServiceProvider.GetRequiredService<CineSeatDbContext>();
         dbContext.Database.EnsureCreatedAsync().GetAwaiter().GetResult();
         DatabaseSeeder.SeedAsync(dbContext).GetAwaiter().GetResult();
+        DatabaseSeeder.SeedSampleBookingsAsync(dbContext).GetAwaiter().GetResult();
     }
 
     private static string ResolveDatabasePath()

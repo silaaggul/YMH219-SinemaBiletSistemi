@@ -1,10 +1,13 @@
 using CineSeat.Domain.Entities;
+using CineSeat.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace CineSeat.Infrastructure.Persistence;
 
 public static class DatabaseSeeder
 {
+    private const string DemoCustomerEmail = "demo.doluluk@cineseat.local";
+
     public static async Task SeedAsync(
         CineSeatDbContext context,
         CancellationToken cancellationToken = default)
@@ -277,6 +280,165 @@ public static class DatabaseSeeder
         {
             DateTime startTime = date.AddHours(hour).AddMinutes(minute);
             target.Add(Screening.Create(film, hall, startTime, baseStandardPrice, baseVipPrice));
+        }
+    }
+
+    /// <summary>
+    /// Farklı seanslara deterministik ve gerçekçi yoğunlukta örnek dolu koltuk kayıtları ekler.
+    /// Akşam ve IMAX/VIP seansları daha yoğun, sabah/erken seanslar daha boş olacak şekilde dağıtılır.
+    /// İdempotenttir; demo müşteri zaten varsa tekrar kayıt üretmez.
+    /// </summary>
+    public static async Task SeedSampleBookingsAsync(
+        CineSeatDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        bool alreadySeeded = await context.Customers
+            .AnyAsync(c => c.Email == DemoCustomerEmail, cancellationToken);
+        if (alreadySeeded)
+        {
+            return;
+        }
+
+        List<Screening> screenings = await context.Screenings
+            .AsSplitQuery()
+            .Include(s => s.Film)
+            .Include(s => s.Hall)
+                .ThenInclude(h => h!.Seats)
+            .Include(s => s.Tickets)
+                .ThenInclude(t => t.Seat)
+            .OrderBy(s => s.Id)
+            .ToListAsync(cancellationToken);
+
+        if (screenings.Count == 0)
+        {
+            return;
+        }
+
+        Customer demoCustomer = Customer.Create(
+            fullName: "CineSeat Demo İzleyici",
+            email: DemoCustomerEmail,
+            phoneNumber: "05000000000",
+            isStudent: false);
+
+        await context.Customers.AddAsync(demoCustomer, cancellationToken);
+
+        var seededTickets = new List<Ticket>();
+
+        foreach (Screening screening in screenings)
+        {
+            if (screening.Hall is null || screening.Hall.Seats.Count == 0)
+            {
+                continue;
+            }
+
+            IReadOnlyList<string> seatCodes = SelectDeterministicBookedSeatCodes(screening);
+            int seatIndex = 0;
+
+            foreach (string seatCode in seatCodes)
+            {
+                Seat? seat = screening.Hall.Seats.FirstOrDefault(s =>
+                    string.Equals(s.SeatCode, seatCode, StringComparison.OrdinalIgnoreCase));
+
+                if (seat is null || screening.IsSeatBooked(seat))
+                {
+                    continue;
+                }
+
+                TicketType ticketType = (seatIndex % 4 == 0) ? TicketType.Student : TicketType.Standard;
+                Ticket ticket = screening.BookSeat(demoCustomer, seat, ticketType);
+                ticket.MarkAsPaid();
+                seededTickets.Add(ticket);
+                seatIndex++;
+            }
+        }
+
+        if (seededTickets.Count > 0)
+        {
+            await context.Tickets.AddRangeAsync(seededTickets, cancellationToken);
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static IReadOnlyList<string> SelectDeterministicBookedSeatCodes(Screening screening)
+    {
+        string filmTitle = screening.Film?.Title ?? string.Empty;
+        string hallName = screening.Hall?.Name ?? string.Empty;
+        int hour = screening.StartTime.Hour;
+        int minute = screening.StartTime.Minute;
+
+        // Referans ekran görüntüsündeki "Ters Yüz 2" 12:30 seansı (12 dolu -> 48 boş koltuk)
+        if (string.Equals(filmTitle, "Ters Yüz 2", StringComparison.OrdinalIgnoreCase)
+            && hour == 12
+            && minute == 30)
+        {
+            return new[]
+            {
+                "A6", "A10",
+                "B2", "B5",
+                "C4", "C6", "C7", "C10",
+                "D8",
+                "E1", "E4", "E7"
+            };
+        }
+
+        int seed = ComputeStableHash($"{filmTitle}|{hallName}|{hour:D2}:{minute:D2}");
+        var random = new Random(seed);
+
+        // Saat dilimine göre taban doluluk (sabah daha boş, akşam daha dolu)
+        int baseCount = hour switch
+        {
+            < 15 => random.Next(9, 15),
+            < 19 => random.Next(16, 24),
+            _ => random.Next(25, 34)
+        };
+
+        // IMAX / Gold Class VIP ve Dolby Atmos salonları için ek yoğunluk
+        int hallBonus = 0;
+        if (screening.HallPriceMultiplier >= 1.30m
+            || hallName.Contains("IMAX", StringComparison.OrdinalIgnoreCase)
+            || hallName.Contains("VIP", StringComparison.OrdinalIgnoreCase))
+        {
+            hallBonus = random.Next(5, 9);
+        }
+        else if (screening.HallPriceMultiplier >= 1.20m)
+        {
+            hallBonus = random.Next(2, 5);
+        }
+
+        int targetCount = Math.Clamp(baseCount + hallBonus, 8, 44);
+
+        // Orta sıralar ve orta sütunlar gerçek sinema alışkanlığına göre hafifçe daha yüksek ağırlıklı
+        List<Seat> weightedPool = screening.Hall!.Seats
+            .OrderBy(seat =>
+            {
+                int rowWeight = seat.RowLabel is "C" or "D" or "E" ? 0 : (seat.RowLabel is "B" or "F" ? 1 : 2);
+                int colDistance = Math.Abs((seat.SeatNumber * 2) - 11);
+                double score = (rowWeight * 0.22) + (colDistance * 0.04) + random.NextDouble();
+                return score;
+            })
+            .ToList();
+
+        return weightedPool
+            .Take(targetCount)
+            .Select(s => s.SeatCode)
+            .ToList();
+    }
+
+    private static int ComputeStableHash(string value)
+    {
+        unchecked
+        {
+            uint hash = 2166136261u;
+            foreach (char c in value)
+            {
+                hash ^= c;
+                hash *= 16777619u;
+            }
+
+            return (int)(hash & 0x7FFFFFFFu);
         }
     }
 }

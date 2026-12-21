@@ -44,8 +44,12 @@ public sealed class SeatSelectionViewControl : XtraUserControl
     private ScreeningSeatMapDto? _map;
     private TicketType _ticketType = TicketType.Standard;
     private bool _isBusy;
+    private int _loadVersion;
 
+    private PanelControl _stageWrapper = null!;
+    private ScreenStageCanvas _screenCanvas = null!;
     private PanelControl _seatGridHost = null!;
+    private PanelControl _seatDivider = null!;
     private FlowLayoutPanel _legendFlow = null!;
     private LabelControl _filmValue = null!;
     private LabelControl _hallValue = null!;
@@ -103,6 +107,8 @@ public sealed class SeatSelectionViewControl : XtraUserControl
     {
         _screening = screening ?? throw new ArgumentNullException(nameof(screening));
         _selected.Clear();
+        _map = null;
+        RefreshSummary();
         await LoadAsync();
     }
 
@@ -113,8 +119,17 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             return;
         }
 
+        int version = ++_loadVersion;
+        int screeningId = _screening.ScreeningId;
+
         ScreeningSeatMapDto map = await _runner.RunAsync<IScreeningService, ScreeningSeatMapDto>(
-            service => service.GetScreeningSeatMapAsync(_screening.ScreeningId));
+            service => service.GetScreeningSeatMapAsync(screeningId));
+
+        if (IsDisposed || version != _loadVersion)
+        {
+            return;
+        }
+
         Bind(map);
     }
 
@@ -171,8 +186,8 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         table.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
         table.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Absolute, 428f));
 
-        TablePanel seatArea = BuildSeatArea();
-        seatArea.Dock = DockStyle.Top;
+        PanelControl seatArea = BuildSeatArea();
+        seatArea.Dock = DockStyle.Fill;
         seatArea.Margin = new Padding(0, 0, 28, 0);
         PanelControl summary = BuildSummaryCard();
 
@@ -185,51 +200,44 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         return area;
     }
 
-    private TablePanel BuildSeatArea()
+    private PanelControl BuildSeatArea()
     {
-        var area = new TablePanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = CineSeatTheme.BackgroundPrimary
-        };
-        area.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
+        int defaultSeatsBlockWidth = (10 * SeatWidth) + (9 * SeatGap) + AisleExtra;
+        int defaultStageWidth = LabelColumnWidth + 10 + defaultSeatsBlockWidth + 10 + LabelColumnWidth;
+        int defaultGridHeight = (6 * (SeatHeight + RowGap)) - RowGap;
 
-        // Satır 0: Sabit 96px yükseklikli ayrı perde satırı (A sırasının tam üstünde ortalanır)
-        var screenCanvas = new ScreenStageCanvas
+        _stageWrapper = new PanelControl
         {
             Dock = DockStyle.Fill,
-            MinimumSize = new Size(320, 88),
-            Height = 88,
-            Margin = new Padding(0, 0, 0, 8)
+            BorderStyle = BorderStyles.NoBorder,
+            MinimumSize = new Size(defaultStageWidth + 16, 460),
+            Height = 460
         };
-        area.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Absolute, 96f));
-        area.Controls.Add(screenCanvas);
-        area.SetCell(screenCanvas, 0, 0);
-        area.SetRowSpan(screenCanvas, 1);
-        area.SetColumnSpan(screenCanvas, 1);
+        _stageWrapper.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
+        _stageWrapper.Appearance.Options.UseBackColor = true;
 
-        // Satır 1: 60 Koltuk ızgarası (perdenin hemen altında ortalanır)
+        // Perde çubuğu — koltuk matrisiyle birebir aynı genişlik ve yatay merkezde konumlanır
+        _screenCanvas = new ScreenStageCanvas
+        {
+            Size = new Size(defaultStageWidth, 84)
+        };
+
+        // 60 Koltuk ızgarası — perdenin tam karşısında simetrik olarak ortalanır
         _seatGridHost = new PanelControl
         {
             BorderStyle = BorderStyles.NoBorder,
-            Anchor = AnchorStyles.None,
-            Size = new Size(516, 286)
+            Size = new Size(defaultStageWidth, defaultGridHeight)
         };
         _seatGridHost.Appearance.BackColor = CineSeatTheme.BackgroundPrimary;
         _seatGridHost.Appearance.Options.UseBackColor = true;
-        area.AddAutoRow(_seatGridHost, new Padding(0, 6, 0, 0));
 
-        var seatDivider = new PanelControl
+        _seatDivider = new PanelControl
         {
-            Dock = DockStyle.Fill,
             Height = 1,
             BorderStyle = BorderStyles.NoBorder
         };
-        seatDivider.Appearance.BackColor = Color.FromArgb(24, 33, 52);
-        seatDivider.Appearance.Options.UseBackColor = true;
-        area.AddAutoRow(seatDivider, new Padding(24, 24, 24, 16));
+        _seatDivider.Appearance.BackColor = Color.FromArgb(24, 33, 52);
+        _seatDivider.Appearance.Options.UseBackColor = true;
 
         // Alt renk açıklaması (Legend)
         _legendFlow = new FlowLayoutPanel
@@ -237,12 +245,56 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
-            Anchor = AnchorStyles.None,
             BackColor = CineSeatTheme.BackgroundPrimary
         };
-        area.AddAutoRow(_legendFlow);
 
-        return area;
+        _stageWrapper.Controls.Add(_screenCanvas);
+        _stageWrapper.Controls.Add(_seatGridHost);
+        _stageWrapper.Controls.Add(_seatDivider);
+        _stageWrapper.Controls.Add(_legendFlow);
+        _stageWrapper.SizeChanged += (_, _) => LayoutSeatStage();
+
+        LayoutSeatStage();
+        return _stageWrapper;
+    }
+
+    private void LayoutSeatStage()
+    {
+        if (_stageWrapper is null || _screenCanvas is null || _seatGridHost is null || _seatDivider is null || _legendFlow is null)
+        {
+            return;
+        }
+
+        int stageWidth = _seatGridHost.Width;
+        int availableWidth = Math.Max(_stageWrapper.ClientSize.Width, stageWidth + 16);
+        int stageLeft = Math.Max(0, (availableWidth - stageWidth) / 2);
+
+        _screenCanvas.SetBounds(stageLeft, 4, stageWidth, 84);
+        _seatGridHost.Location = new Point(stageLeft, _screenCanvas.Bottom + 10);
+
+        int dividerWidth = Math.Min(availableWidth - 16, stageWidth + 24);
+        int dividerLeft = Math.Max(0, (availableWidth - dividerWidth) / 2);
+        _seatDivider.SetBounds(dividerLeft, _seatGridHost.Bottom + 28, dividerWidth, 1);
+
+        int maxLegendWidth = Math.Max(stageWidth + 24, availableWidth - 16);
+        _legendFlow.MaximumSize = new Size(maxLegendWidth, 0);
+        Size legendPreferred = _legendFlow.GetPreferredSize(new Size(maxLegendWidth, 0));
+        _legendFlow.Size = legendPreferred;
+        int legendLeft = Math.Max(0, (availableWidth - legendPreferred.Width) / 2);
+        _legendFlow.Location = new Point(legendLeft, _seatDivider.Bottom + 18);
+
+        int requiredHeight = Math.Max(430, _legendFlow.Bottom + 16);
+        if (_stageWrapper.MinimumSize.Width != stageWidth + 16 || _stageWrapper.MinimumSize.Height != requiredHeight)
+        {
+            _stageWrapper.MinimumSize = new Size(stageWidth + 16, requiredHeight);
+        }
+
+        if (_stageWrapper.Height < requiredHeight)
+        {
+            _stageWrapper.Height = requiredHeight;
+        }
+
+        _screenCanvas.Invalidate();
     }
 
     private PanelControl BuildSummaryCard()
@@ -672,6 +724,7 @@ public sealed class SeatSelectionViewControl : XtraUserControl
 
         BuildSeatGrid(map);
         BuildLegend(map);
+        LayoutSeatStage();
         RefreshSummary();
     }
 
@@ -795,10 +848,11 @@ public sealed class SeatSelectionViewControl : XtraUserControl
             Color.FromArgb(19, 24, 36),
             Color.FromArgb(30, 39, 56),
             isFilled: false,
-            "Dolu");
+            "Dolu",
+            isLast: true);
     }
 
-    private void AddLegendItem(Color back, Color border, bool isFilled, string text)
+    private void AddLegendItem(Color back, Color border, bool isFilled, string text, bool isLast = false)
     {
         var swatch = new PanelControl
         {
@@ -824,7 +878,7 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         CineSeatTheme.AttachRoundedRegion(swatch, 4);
 
         LabelControl label = CineSeatTheme.CreateLabel(text, 8.2f, CineSeatTheme.TextSecondary);
-        label.Margin = new Padding(0, 2, 20, 0);
+        label.Margin = new Padding(0, 2, isLast ? 0 : 20, 0);
 
         _legendFlow.Controls.Add(swatch);
         _legendFlow.Controls.Add(label);
@@ -1098,26 +1152,27 @@ public sealed class SeatSelectionViewControl : XtraUserControl
                 return;
             }
 
-            int arcWidth = Math.Min((int)(w * 0.76f), 520);
+            int arcMargin = Math.Max(14, LabelColumnWidth - 10);
+            int arcWidth = Math.Max(220, w - (arcMargin * 2));
             int arcLeft = (w - arcWidth) / 2;
 
             // Perdeden salona yayılan yumuşak mavi ambiyans ışığı
             using (var glowPath = new GraphicsPath())
             {
-                glowPath.AddEllipse(arcLeft - 20, -10, arcWidth + 40, h + 30);
+                glowPath.AddEllipse(arcLeft - 14, -8, arcWidth + 28, h + 22);
                 using var ambient = new PathGradientBrush(glowPath)
                 {
-                    CenterPoint = new PointF(w / 2f, 18f),
-                    CenterColor = Color.FromArgb(46, 56, 189, 248),
+                    CenterPoint = new PointF(w / 2f, 16f),
+                    CenterColor = Color.FromArgb(52, 56, 189, 248),
                     SurroundColors = new[] { Color.FromArgb(0, 11, 15, 26) }
                 };
                 g.FillPath(ambient, glowPath);
             }
 
-            var arcRect = new Rectangle(arcLeft, 14, arcWidth, 72);
-            using (var outerGlow = new Pen(Color.FromArgb(55, 56, 189, 248), 8f))
-            using (var midGlow = new Pen(Color.FromArgb(120, 56, 189, 248), 4f))
-            using (var coreLine = new Pen(Color.FromArgb(103, 212, 252), 2.2f))
+            var arcRect = new Rectangle(arcLeft, 12, arcWidth, 68);
+            using (var outerGlow = new Pen(Color.FromArgb(58, 56, 189, 248), 8f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var midGlow = new Pen(Color.FromArgb(135, 56, 189, 248), 4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var coreLine = new Pen(Color.FromArgb(125, 211, 252), 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
                 g.DrawArc(outerGlow, arcRect, 200, 140);
                 g.DrawArc(midGlow, arcRect, 200, 140);
@@ -1131,7 +1186,7 @@ public sealed class SeatSelectionViewControl : XtraUserControl
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Near
             };
-            g.DrawString("S  İ  N  E  M  A     P  E  R  D  E  S  İ", captionFont, textBrush, new RectangleF(0, 44, w, 26), sf);
+            g.DrawString("S  İ  N  E  M  A     P  E  R  D  E  S  İ", captionFont, textBrush, new RectangleF(0, 42, w, 26), sf);
         }
     }
 
