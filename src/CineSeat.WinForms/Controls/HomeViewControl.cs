@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using CineSeat.Application.DTOs;
 using CineSeat.Application.Interfaces;
 using CineSeat.WinForms.Theme;
@@ -14,8 +15,7 @@ public sealed class HomeViewControl : XtraUserControl
 {
     private readonly XtraScrollableControl _scrollContainer;
     private readonly TablePanel _pageLayout;
-    private readonly PictureEdit[] _carouselSlots = new PictureEdit[5];
-    private readonly PanelControl _centerSpotlightFrame;
+    private readonly RotatingCarouselControl _carousel;
     private readonly SimpleButton _spotlightActionButton;
     private readonly FlowLayoutPanel _featuredCardsPanel;
     private readonly PanelControl _featuredSectionPanel;
@@ -24,7 +24,6 @@ public sealed class HomeViewControl : XtraUserControl
     private TablePanel _featuredHeader = null!;
 
     private readonly List<FilmSummaryDto> _featuredFilms = new();
-    private readonly Bitmap?[] _slotBitmaps = new Bitmap?[5];
     private int _spotlightIndex;
 
     public event EventHandler<FilmSummaryDto>? FilmTicketRequested;
@@ -58,7 +57,7 @@ public sealed class HomeViewControl : XtraUserControl
         _pageLayout.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f)); // 1: Öne Çıkan Filmler
         _pageLayout.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f)); // 2: Footer
 
-        PanelControl heroSection = BuildHeroSection(out _centerSpotlightFrame, out _spotlightActionButton);
+        PanelControl heroSection = BuildHeroSection(out _carousel, out _spotlightActionButton);
         _featuredSectionPanel = BuildFeaturedSection(out _featuredCardsPanel, out _emptyStateLabel);
         _footerSectionPanel = BuildFooterSection();
 
@@ -97,13 +96,13 @@ public sealed class HomeViewControl : XtraUserControl
             f.Title.Equals("Oppenheimer", StringComparison.OrdinalIgnoreCase));
         _spotlightIndex = oppenheimerIndex >= 0 ? oppenheimerIndex : 0;
 
-        RenderCarousel();
+        BindCarouselItems();
         RenderFeaturedCards();
         SyncLayoutToViewport();
     }
 
     private PanelControl BuildHeroSection(
-        out PanelControl centerSpotlightFrame,
+        out RotatingCarouselControl carousel,
         out SimpleButton spotlightActionButton)
     {
         var heroPanel = new PanelControl
@@ -127,11 +126,12 @@ public sealed class HomeViewControl : XtraUserControl
         heroStack.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
         heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 0: VİZYONDAKİLER
         heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 1: Alt başlık
-        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Absolute, 276f));  // 2: Poster vitrini
-        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 3: İkon
-        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 4: Sinemanın Büyülü Dünyası
-        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 5: Açıklama
-        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 6: Filmleri Keşfet CTA
+        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Absolute, 276f));  // 2: 3D Dönen Poster Karuseli
+        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 3: Aktif film aksiyon butonu
+        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 4: İkon
+        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 5: Sinemanın Büyülü Dünyası
+        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 6: Açıklama
+        heroStack.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));    // 7: Filmleri Keşfet CTA
 
         var topTitleLabel = new LabelControl
         {
@@ -161,21 +161,24 @@ public sealed class HomeViewControl : XtraUserControl
         topSubtitleLabel.Appearance.Options.UseForeColor = true;
         topSubtitleLabel.Appearance.Options.UseTextOptions = true;
 
-        // 5 posterli perspektif vitrin
+        // 3D perspektif dönen poster karuseli + sol/sağ DevExpress ok butonları
         var carouselTable = new TablePanel
         {
             Dock = DockStyle.Fill,
             BackColor = CineSeatTheme.BackgroundPrimary,
-            Padding = new Padding(0, 2, 0, 4)
+            Padding = new Padding(0, 2, 0, 2)
         };
         carouselTable.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Relative, 1f));
         carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));
-        carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 0.72f));
-        carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 0.90f));
-        carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1.36f));
-        carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 0.90f));
-        carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 0.72f));
+        carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
         carouselTable.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));
+
+        var rotatingCarousel = new RotatingCarouselControl
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(4, 0, 4, 0)
+        };
+        carousel = rotatingCarousel;
 
         var prevButton = new SimpleButton
         {
@@ -184,7 +187,7 @@ public sealed class HomeViewControl : XtraUserControl
             Margin = new Padding(0, 0, 8, 0)
         };
         CineSeatTheme.StyleArrowButton(prevButton);
-        prevButton.Click += (_, _) => RotateCarousel(-1);
+        prevButton.Click += (_, _) => rotatingCarousel.MovePrevious();
 
         var nextButton = new SimpleButton
         {
@@ -193,126 +196,66 @@ public sealed class HomeViewControl : XtraUserControl
             Margin = new Padding(8, 0, 0, 0)
         };
         CineSeatTheme.StyleArrowButton(nextButton);
-        nextButton.Click += (_, _) => RotateCarousel(1);
+        nextButton.Click += (_, _) => rotatingCarousel.MoveNext();
 
         carouselTable.Controls.Add(prevButton);
         carouselTable.SetCell(prevButton, 0, 0);
+        carouselTable.Controls.Add(rotatingCarousel);
+        carouselTable.SetCell(rotatingCarousel, 0, 1);
         carouselTable.Controls.Add(nextButton);
-        carouselTable.SetCell(nextButton, 0, 6);
+        carouselTable.SetCell(nextButton, 0, 2);
 
-        centerSpotlightFrame = new PanelControl
+        // Ortadaki aktif film için "Seansları Gör / Bilet Al" aksiyon barı
+        var spotlightActionHost = new TablePanel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(8, 0, 8, 0),
-            Padding = new Padding(2),
-            BorderStyle = BorderStyles.NoBorder
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = CineSeatTheme.BackgroundPrimary,
+            Margin = new Padding(0, 4, 0, 2)
         };
-        centerSpotlightFrame.Appearance.BackColor = CineSeatTheme.SurfaceCard;
-        centerSpotlightFrame.Appearance.Options.UseBackColor = true;
-        PanelControl spotlightFrameRef = centerSpotlightFrame;
-        centerSpotlightFrame.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var rect = new Rectangle(0, 0, spotlightFrameRef.Width - 1, spotlightFrameRef.Height - 1);
-            using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(rect, 10);
-            using var pen = new Pen(CineSeatTheme.GoldBorder, 1.5f);
-            e.Graphics.DrawPath(pen, path);
-        };
-        CineSeatTheme.AttachRoundedRegion(centerSpotlightFrame, 10);
+        spotlightActionHost.Rows.Add(new TablePanelRow(TablePanelEntityStyle.AutoSize, 1f));
+        spotlightActionHost.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
+        spotlightActionHost.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));
+        spotlightActionHost.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
 
         spotlightActionButton = new SimpleButton
         {
-            Dock = DockStyle.Bottom,
-            Text = "▶  Detayları Gör / Bilet Al"
+            Anchor = AnchorStyles.None,
+            Text = "▶  Seansları Gör / Bilet Al",
+            Enabled = false,
+            Margin = Padding.Empty
         };
         CineSeatTheme.StyleSecondaryOutlineButton(
             spotlightActionButton,
             fontSize: 8.8f,
-            cornerRadius: 8,
-            horizontalPadding: 14,
+            cornerRadius: 16,
+            horizontalPadding: 20,
             minHeight: 34);
         spotlightActionButton.Appearance.BackColor = Color.FromArgb(22, 27, 42);
         spotlightActionButton.Appearance.ForeColor = CineSeatTheme.GoldPrimary;
         spotlightActionButton.Appearance.BorderColor = CineSeatTheme.GoldBorder;
-        spotlightActionButton.Click += (_, _) =>
+        spotlightActionButton.Click += (_, _) => OpenFilmById(rotatingCarousel.CurrentCenterFilm?.FilmId);
+
+        rotatingCarousel.CenterFilmChanged += (_, item) =>
         {
-            if (_featuredFilms.Count > 0)
+            int idx = _featuredFilms.FindIndex(f => f.Id == item.FilmId);
+            if (idx >= 0)
             {
-                FilmTicketRequested?.Invoke(this, _featuredFilms[_spotlightIndex]);
+                _spotlightIndex = idx;
             }
         };
 
-        int[] verticalMargins = { 32, 16, 0, 16, 32 };
-        for (int slotIndex = 0; slotIndex < 5; slotIndex++)
-        {
-            int capturedOffset = slotIndex - 2;
-            var picture = new PictureEdit
-            {
-                Dock = DockStyle.Fill,
-                BorderStyle = BorderStyles.NoBorder,
-                Cursor = Cursors.Hand
-            };
-            picture.Properties.SizeMode = PictureSizeMode.Stretch;
-            picture.Properties.ReadOnly = true;
-            picture.Properties.ShowMenu = false;
-            picture.Properties.AllowFocused = false;
-            picture.Properties.Appearance.BackColor = CineSeatTheme.SurfaceCard;
-            picture.Properties.Appearance.Options.UseBackColor = true;
+        rotatingCarousel.FilmClicked += (_, item) => OpenFilmById(item.FilmId);
 
-            picture.Click += (_, _) =>
-            {
-                if (_featuredFilms.Count == 0)
-                {
-                    return;
-                }
-
-                if (capturedOffset == 0)
-                {
-                    FilmTicketRequested?.Invoke(this, _featuredFilms[_spotlightIndex]);
-                }
-                else
-                {
-                    RotateCarousel(capturedOffset);
-                }
-            };
-
-            _carouselSlots[slotIndex] = picture;
-
-            // Kutu boyutu değiştikçe afiş, gerçek piksel boyutunda yeniden çizilir
-            int capturedSlot = slotIndex;
-            picture.SizeChanged += (_, _) => RenderSlot(capturedSlot);
-
-            if (slotIndex == 2)
-            {
-                centerSpotlightFrame.Controls.Add(picture);
-                centerSpotlightFrame.Controls.Add(spotlightActionButton);
-                carouselTable.Controls.Add(centerSpotlightFrame);
-                carouselTable.SetCell(centerSpotlightFrame, 0, 3);
-            }
-            else
-            {
-                var sideWrapper = new PanelControl
-                {
-                    Dock = DockStyle.Fill,
-                    BorderStyle = BorderStyles.NoBorder,
-                    Margin = new Padding(6, verticalMargins[slotIndex], 6, verticalMargins[slotIndex]),
-                    Padding = new Padding(1)
-                };
-                sideWrapper.Appearance.BackColor = CineSeatTheme.BorderSubtle;
-                sideWrapper.Appearance.Options.UseBackColor = true;
-                CineSeatTheme.AttachRoundedRegion(sideWrapper, 8);
-                sideWrapper.Controls.Add(picture);
-
-                carouselTable.Controls.Add(sideWrapper);
-                carouselTable.SetCell(sideWrapper, 0, slotIndex + 1);
-            }
-        }
+        spotlightActionHost.Controls.Add(spotlightActionButton);
+        spotlightActionHost.SetCell(spotlightActionButton, 0, 1);
 
         var emblemLabel = new LabelControl
         {
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Margin = new Padding(0, 6, 0, 0),
+            Margin = new Padding(0, 4, 0, 0),
             Text = "✦"
         };
         emblemLabel.Appearance.Font = CineSeatTheme.CreateFont(12f, FontStyle.Bold);
@@ -387,14 +330,16 @@ public sealed class HomeViewControl : XtraUserControl
         heroStack.SetCell(topSubtitleLabel, 1, 0);
         heroStack.Controls.Add(carouselTable);
         heroStack.SetCell(carouselTable, 2, 0);
+        heroStack.Controls.Add(spotlightActionHost);
+        heroStack.SetCell(spotlightActionHost, 3, 0);
         heroStack.Controls.Add(emblemLabel);
-        heroStack.SetCell(emblemLabel, 3, 0);
+        heroStack.SetCell(emblemLabel, 4, 0);
         heroStack.Controls.Add(heroHeading);
-        heroStack.SetCell(heroHeading, 4, 0);
+        heroStack.SetCell(heroHeading, 5, 0);
         heroStack.Controls.Add(heroDescription);
-        heroStack.SetCell(heroDescription, 5, 0);
+        heroStack.SetCell(heroDescription, 6, 0);
         heroStack.Controls.Add(ctaHost);
-        heroStack.SetCell(ctaHost, 6, 0);
+        heroStack.SetCell(ctaHost, 7, 0);
 
         heroPanel.Controls.Add(heroStack);
         return heroPanel;
@@ -573,57 +518,136 @@ public sealed class HomeViewControl : XtraUserControl
         return footerPanel;
     }
 
-    private void RotateCarousel(int delta)
-    {
-        if (_featuredFilms.Count == 0)
-        {
-            return;
-        }
-
-        _spotlightIndex = ((_spotlightIndex + delta) % _featuredFilms.Count + _featuredFilms.Count)
-            % _featuredFilms.Count;
-        RenderCarousel();
-    }
-
-    private void RenderCarousel()
+    private void BindCarouselItems()
     {
         if (_featuredFilms.Count == 0)
         {
             _spotlightActionButton.Enabled = false;
+            _carousel.SetItems(Array.Empty<CarouselFilmItem>());
             return;
         }
 
         _spotlightActionButton.Enabled = true;
 
-        for (int slotIndex = 0; slotIndex < _carouselSlots.Length; slotIndex++)
+        var carouselItems = new List<CarouselFilmItem>(_featuredFilms.Count);
+        foreach (FilmSummaryDto film in _featuredFilms)
         {
-            RenderSlot(slotIndex);
+            Bitmap? poster = LoadCarouselSourceImage(film);
+            string subtitle = $"★ {film.ImdbRating.ToString("0.0", CultureInfo.InvariantCulture)}  •  {film.FormattedDuration}  •  {film.Genres}";
+            carouselItems.Add(new CarouselFilmItem(film.Id, film.Title, subtitle, poster, ownsPosterImage: true));
         }
 
-        _centerSpotlightFrame.Invalidate();
+        _carousel.SetItems(carouselItems, _spotlightIndex);
     }
 
-    private void RenderSlot(int slotIndex)
+    private static Bitmap? LoadCarouselSourceImage(FilmSummaryDto film)
     {
-        PictureEdit slot = _carouselSlots[slotIndex];
-        if (_featuredFilms.Count == 0 || slot.ClientSize.Width <= 0 || slot.ClientSize.Height <= 0)
+        try
+        {
+            CineSeatTheme.EnsureRuntimePosters();
+
+            // 1. Önce varsa yatay/sinematik banner (backdrop/landscape) varlıklarını tercih et,
+            //    yoksa çift kırpmayı önlemek için ham yerel afiş dosyasını kilitlemeden belleğe kopyala
+            foreach (string candidatePath in EnumerateCarouselImageCandidates(film))
+            {
+                Bitmap? raw = TryLoadUnlockedBitmap(candidatePath);
+                if (raw is not null)
+                {
+                    return raw;
+                }
+            }
+
+            // 2. Yerel dosya bulunamazsa tema fallback görselini kullan
+            return CineSeatTheme.LoadFilmPoster(film, isBackdrop: true);
+        }
+        catch
+        {
+            // Görsel yüklenemezse RotatingCarouselControl güvenli fallback çizer
+            return null;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateCarouselImageCandidates(FilmSummaryDto film)
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string cwd = Environment.CurrentDirectory;
+
+        string? posterFileName = !string.IsNullOrWhiteSpace(film.PosterPath)
+            ? Path.GetFileName(film.PosterPath)
+            : null;
+        string? slug = !string.IsNullOrWhiteSpace(posterFileName)
+            ? Path.GetFileNameWithoutExtension(posterFileName)
+            : null;
+
+        var relativeCandidates = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(slug))
+        {
+            // Yatay/sinematik backdrop/banner öncelikli
+            relativeCandidates.Add(Path.Combine("Assets", "Backdrops", $"{slug}.jpg"));
+            relativeCandidates.Add(Path.Combine("Assets", "Backdrops", $"{slug}.png"));
+            relativeCandidates.Add(Path.Combine("Assets", "Banners", $"{slug}.jpg"));
+            relativeCandidates.Add(Path.Combine("Assets", "Posters", $"{slug}-backdrop.jpg"));
+            relativeCandidates.Add(Path.Combine("Assets", "Posters", $"{slug}-banner.jpg"));
+            relativeCandidates.Add(Path.Combine("Assets", "Posters", $"{slug}-landscape.jpg"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(film.PosterPath))
+        {
+            relativeCandidates.Add(film.PosterPath);
+        }
+
+        if (!string.IsNullOrWhiteSpace(posterFileName))
+        {
+            relativeCandidates.Add(Path.Combine("Assets", "Posters", posterFileName));
+        }
+
+        foreach (string rel in relativeCandidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (Path.IsPathRooted(rel))
+            {
+                yield return rel;
+            }
+            else
+            {
+                yield return Path.Combine(baseDir, rel);
+                yield return Path.Combine(cwd, rel);
+            }
+        }
+    }
+
+    private static Bitmap? TryLoadUnlockedBitmap(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using Image decoded = Image.FromStream(stream);
+            return new Bitmap(decoded);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void OpenFilmById(int? filmId)
+    {
+        if (_featuredFilms.Count == 0)
         {
             return;
         }
 
-        int offset = slotIndex - 2;
-        int filmIndex = ((_spotlightIndex + offset) % _featuredFilms.Count + _featuredFilms.Count)
-            % _featuredFilms.Count;
+        FilmSummaryDto? selected = filmId.HasValue
+            ? _featuredFilms.FirstOrDefault(f => f.Id == filmId.Value)
+            : null;
+        selected ??= _featuredFilms[Math.Clamp(_spotlightIndex, 0, _featuredFilms.Count - 1)];
 
-        Bitmap newBitmap = CineSeatTheme.CreateFilmVisual(
-            _featuredFilms[filmIndex],
-            slot.ClientSize,
-            showBadges: false,
-            isSpotlight: true);
-
-        slot.Image = newBitmap;
-        _slotBitmaps[slotIndex]?.Dispose();
-        _slotBitmaps[slotIndex] = newBitmap;
+        FilmTicketRequested?.Invoke(this, selected);
     }
 
     private void RenderFeaturedCards()
@@ -678,6 +702,7 @@ public sealed class HomeViewControl : XtraUserControl
 
         // İçerik ve kaydırma alanını tam olarak footer'ın altına (Bottom + 8) sabitle
         _pageLayout.PerformLayout();
+        _carousel.Invalidate();
         int contentBottom = Math.Max(_footerSectionPanel.Bottom, _pageLayout.PreferredSize.Height);
         if (contentBottom > 0)
         {
@@ -726,12 +751,7 @@ public sealed class HomeViewControl : XtraUserControl
     {
         if (disposing)
         {
-            for (int i = 0; i < _slotBitmaps.Length; i++)
-            {
-                _carouselSlots[i].Image = null;
-                _slotBitmaps[i]?.Dispose();
-                _slotBitmaps[i] = null;
-            }
+            _carousel.Dispose();
         }
 
         base.Dispose(disposing);
