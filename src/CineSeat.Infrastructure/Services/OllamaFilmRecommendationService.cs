@@ -143,7 +143,12 @@ public sealed class OllamaFilmRecommendationService
                     Recommendations: Array.Empty<FilmRecommendationItemDto>()), null);
             }
 
-            FilmRecommendationResponseDto result = ParseResponseSafely(content, fullCatalog, candidateFilms, model);
+            FilmRecommendationResponseDto result = ParseResponseSafely(
+                content,
+                latestUserText,
+                fullCatalog,
+                candidateFilms,
+                model);
             return (result, null);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -163,12 +168,12 @@ public sealed class OllamaFilmRecommendationService
     private static string BuildSystemPrompt(IReadOnlyList<Film> candidates)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Sen CineSeat sinema asistanısın. Aşağıda veritabanındaki gerçek vizyon filmleri zaten verilmiştir.");
+        sb.AppendLine("Sen CineSeat sinema asistanısın. Aşağıda veritabanındaki gerçek vizyon filmleri verilmiştir.");
         sb.AppendLine("KURALLAR:");
-        sb.AppendLine("1. Asla 'Özür dilerim, veritabanımızda...' gibi reddedici cümleler kurma; elindeki listeden 2-3 film seç.");
-        sb.AppendLine("2. Sadece aşağıdaki filmId değerlerini öner; liste dışı film, özet veya genel dolgu cümlesi ('Bu filmler genellikle...' gibi) yazma.");
-        sb.AppendLine("3. reply alanında YALNIZCA tek kısa, doğal Türkçe giriş cümlesi yaz (ör: 'Mutlu hissettiğin için şu filmleri seçtim:'). Markdown kullanma.");
-        sb.AppendLine("4. Yalnızca şu JSON biçiminde dön: {\"reply\":\"...\",\"recommendations\":[{\"filmId\":1,\"matchScore\":92}]}");
+        sb.AppendLine("1. Asla sayısal ID veya numara listesi yazma; sadece aşağıdaki gerçek film başlıklarını kullan.");
+        sb.AppendLine("2. Kullanıcının ruh haline, türüne veya isteğine özel kısa ve doğal tek bir Türkçe cümle yaz; markdown kullanma, genel dolgu cümlesi ekleme.");
+        sb.AppendLine("3. Asla reddedici cümle kurma; aşağıdaki listeden en uygun 2 veya 3 filmin tam başlığını seç.");
+        sb.AppendLine("4. Yalnızca şu JSON biçiminde dön: {\"reply\":\"...\",\"titles\":[\"...\",\"...\"]}");
         sb.AppendLine();
         sb.AppendLine("Vizyondaki Filmler:");
 
@@ -182,7 +187,7 @@ public sealed class OllamaFilmRecommendationService
                 .Hall?.Name ?? "Salon Gösterimi";
 
             sb.AppendLine(
-                $"- filmId:{film.Id} | Ad:{fullTitle} | Tür:{film.Genres} | Süre:{film.FormattedDuration} | IMDb:{film.ImdbRating.ToString("0.0", CultureInfo.InvariantCulture)} | Salon:{hall}");
+                $"- {fullTitle} | Tür: {film.Genres} | Süre: {film.FormattedDuration} | IMDb: {film.ImdbRating.ToString("0.0", CultureInfo.InvariantCulture)} | Salon: {hall}");
         }
 
         return sb.ToString();
@@ -250,6 +255,7 @@ public sealed class OllamaFilmRecommendationService
 
     private static FilmRecommendationResponseDto ParseResponseSafely(
         string content,
+        string latestUserText,
         IReadOnlyList<Film> fullCatalog,
         IReadOnlyList<Film> candidates,
         string modelName)
@@ -271,7 +277,25 @@ public sealed class OllamaFilmRecommendationService
                 {
                     reply = FirstNonEmpty(parsed.Reply, parsed.Message, parsed.Response, parsed.Text, parsed.Answer) ?? string.Empty;
 
-                    if (parsed.Recommendations is not null)
+                    if (parsed.Titles is not null)
+                    {
+                        foreach (string rawTitle in parsed.Titles)
+                        {
+                            Film? film = ResolveCatalogFilmByTitleOrId(rawTitle, byId, fullCatalog);
+                            if (film is null || !seenIds.Add(film.Id))
+                            {
+                                continue;
+                            }
+
+                            results.Add(MapToDto(film, BuildDatabaseFilmDescription(film), 94 - (results.Count * 3)));
+                            if (results.Count >= 3)
+                            {
+                                break;
+                            }
+                        }
+                    }
+
+                    if (parsed.Recommendations is not null && results.Count < 3)
                     {
                         foreach (OllamaRecommendationItem rec in parsed.Recommendations)
                         {
@@ -281,7 +305,7 @@ public sealed class OllamaFilmRecommendationService
                                 continue;
                             }
 
-                            int score = Math.Clamp(rec.MatchScore <= 0 ? 90 : rec.MatchScore, 72, 99);
+                            int score = Math.Clamp(rec.MatchScore <= 0 ? 92 - (results.Count * 3) : rec.MatchScore, 72, 99);
                             results.Add(MapToDto(film, BuildDatabaseFilmDescription(film), score));
                             if (results.Count >= 3)
                             {
@@ -298,49 +322,159 @@ public sealed class OllamaFilmRecommendationService
         }
 
         // 2. Ham metin içinde geçen FilmId:XX / matchScore:YY kalıplarını yakalayıp DB ile eşleştir
-        //    (Model JSON yerine düz metinde "FilmId:12, matchScore:86" döndürdüğünde kartlar boş kalmasın)
         if (results.Count < 3)
         {
             ExtractFilmIdsFromRawText(cleaned, byId, seenIds, results);
         }
 
-        // 3. Düz metin içinde gerçek katalog filmlerinden bahsedilmişse yalnızca DB kayıtlarıyla eşleştir
-        if (results.Count == 0)
+        // 3. Düz metin içinde gerçek katalog film başlıkları geçiyorsa DB kayıtlarıyla eşleştir
+        if (results.Count < 3)
         {
             foreach (Film film in candidates.Concat(fullCatalog))
             {
-                if (cleaned.Contains(film.Title, StringComparison.OrdinalIgnoreCase) && seenIds.Add(film.Id))
+                if (results.Count >= 3)
                 {
-                    results.Add(MapToDto(film, BuildDatabaseFilmDescription(film), 90));
-                    if (results.Count >= 3)
-                    {
-                        break;
-                    }
+                    break;
+                }
+
+                bool titleMatch = cleaned.Contains(film.Title, StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrWhiteSpace(film.Subtitle)
+                        && film.Subtitle.Length >= 4
+                        && cleaned.Contains(film.Subtitle, StringComparison.OrdinalIgnoreCase));
+
+                if (titleMatch && seenIds.Add(film.Id))
+                {
+                    results.Add(MapToDto(film, BuildDatabaseFilmDescription(film), 93 - (results.Count * 3)));
                 }
             }
         }
 
-        // 4. Yanıt metnini teknik/ham satırlardan, prompt kalıntılarından ve markdown işaretlerinden temizle
-        reply = CleanModelText(reply);
-
-        if (string.IsNullOrWhiteSpace(reply))
+        // 4. Model film adı yerine ham sayı/ID listesi ("9, 11" veya "10, 14") yazdıysa DB ID'leri ile eşleştir
+        if (results.Count == 0)
         {
-            string cleanedFallback = CleanModelText(cleaned);
-            reply = results.Count > 0
-                ? (!string.IsNullOrWhiteSpace(cleanedFallback)
-                    ? cleanedFallback
-                    : "İsteğine göre vizyondaki CineSeat filmlerinden en uygun seçenekleri seçtim:")
-                : (!string.IsNullOrWhiteSpace(cleanedFallback)
-                    ? cleanedFallback
-                    : "Merhaba! Nasıl bir film izlemek istediğini yazarsan vizyondaki filmlerden önerebilirim.");
+            ExtractBareNumericIdsFromRawText(cleaned, byId, seenIds, results);
+        }
+
+        // 5. Gerçek film isteğinde model hâlâ eşleşen film döndürmediyse SQLite ön-filtreli adaylardan kartları doldur
+        if (results.Count == 0 && !TryBuildGreetingOrClarificationReply(latestUserText, out _))
+        {
+            foreach (Film film in candidates.Take(3))
+            {
+                if (seenIds.Add(film.Id))
+                {
+                    results.Add(MapToDto(film, BuildDatabaseFilmDescription(film), 92 - (results.Count * 3)));
+                }
+            }
+        }
+
+        // 6. Yanıt metnini temizle; ham ID listesi veya kopya şablon varsa gerçek film adlarıyla doğal cümleye çevir
+        string rawReplyCandidate = !string.IsNullOrWhiteSpace(reply) ? reply : cleaned;
+        bool hasCorruptedRawIds = ContainsBareIdList(rawReplyCandidate);
+        string cleanedReply = CleanModelText(rawReplyCandidate);
+
+        if (results.Count > 0 && (hasCorruptedRawIds || string.IsNullOrWhiteSpace(cleanedReply) || LooksLikeCopiedPromptTemplate(cleanedReply, latestUserText)))
+        {
+            string titlesText = string.Join(", ", results.Select(r => r.FilmTitle));
+            cleanedReply = $"İsteğine göre şu filmleri öneriyorum: {titlesText}.";
+        }
+        else if (string.IsNullOrWhiteSpace(cleanedReply))
+        {
+            cleanedReply = "Merhaba! Nasıl bir film izlemek istediğini yazarsan vizyondaki filmlerden önerebilirim.";
         }
 
         return new FilmRecommendationResponseDto(
             UsedGeminiApi: false,
             ActiveProvider: "Ollama",
             StatusMessage: $"Ollama Yerel ({modelName})",
-            AssistantReply: reply,
+            AssistantReply: cleanedReply,
             Recommendations: results);
+    }
+
+    private static Film? ResolveCatalogFilmByTitleOrId(
+        string? rawValue,
+        Dictionary<int, Film> byId,
+        IReadOnlyList<Film> fullCatalog)
+    {
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            return null;
+        }
+
+        string trimmed = rawValue.Trim();
+        if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id)
+            && byId.TryGetValue(id, out Film? idMatch))
+        {
+            return idMatch;
+        }
+
+        return fullCatalog.FirstOrDefault(f =>
+            string.Equals(f.Title, trimmed, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(f.Subtitle)
+                && string.Equals($"{f.Title}: {f.Subtitle}", trimmed, StringComparison.OrdinalIgnoreCase))
+            || trimmed.Contains(f.Title, StringComparison.OrdinalIgnoreCase)
+            || f.Title.Contains(trimmed, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void ExtractBareNumericIdsFromRawText(
+        string text,
+        Dictionary<int, Film> byId,
+        HashSet<int> seenIds,
+        List<FilmRecommendationItemDto> results)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        // "9, 11" veya "10, 14" veya "1, 3, 5" gibi ham ID listelerini yakala
+        MatchCollection listMatches = Regex.Matches(text, @"(?<!\d)(\d{1,2})(?:\s*[,;/]\s*(\d{1,2}))+(?!\d)");
+        foreach (Match listMatch in listMatches)
+        {
+            MatchCollection nums = Regex.Matches(listMatch.Value, @"\d{1,2}");
+            foreach (Match num in nums)
+            {
+                if (results.Count >= 3)
+                {
+                    return;
+                }
+
+                if (int.TryParse(num.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id)
+                    && byId.TryGetValue(id, out Film? film)
+                    && seenIds.Add(film.Id))
+                {
+                    results.Add(MapToDto(film, BuildDatabaseFilmDescription(film), 92 - (results.Count * 3)));
+                }
+            }
+        }
+    }
+
+    private static bool ContainsBareIdList(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        string trimmed = text.Trim();
+        return Regex.IsMatch(trimmed, @"(?<!\d)\d{1,2}\s*[,;/]\s*\d{1,2}(?!\d)")
+            || Regex.IsMatch(trimmed, @"^\s*\d{1,2}(\s*[,;/]\s*\d{1,2})*\s*$");
+    }
+
+    private static bool LooksLikeCopiedPromptTemplate(string reply, string userText)
+    {
+        string lowerReply = reply.ToLower(Tr);
+        string lowerUser = (userText ?? string.Empty).ToLower(Tr);
+
+        if (lowerReply.Contains("mutlu hissettiğin için")
+            && !lowerUser.Contains("mutlu")
+            && !lowerUser.Contains("sevin")
+            && !lowerUser.Contains("keyifli")
+            && !lowerUser.Contains("harika"))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static void ExtractFilmIdsFromRawText(
@@ -591,6 +725,8 @@ public sealed class OllamaFilmRecommendationService
         public string? Text { get; set; }
 
         public string? Answer { get; set; }
+
+        public List<string>? Titles { get; set; }
 
         public List<OllamaRecommendationItem>? Recommendations { get; set; }
     }
