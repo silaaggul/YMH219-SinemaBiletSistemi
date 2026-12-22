@@ -436,15 +436,15 @@ public sealed class SeatSelectionViewControl : XtraUserControl
 
         stack.AddAutoRow(CreateSummaryDivider());
 
-        // Toplam Tutar kutusu (sabit 66px yüksekliğinde ferah kutu, Ödemeye Geç butonuyla çakışmaz)
+        // Toplam Tutar kutusu (76px ferah yükseklik + 2 sütunlu TableLayoutPanel ile kırpmasız tek satır)
         var totalBox = new PanelControl
         {
             Dock = DockStyle.Fill,
             AutoSize = false,
-            Height = 66,
-            MinimumSize = new Size(0, 66),
+            Height = 76,
+            MinimumSize = new Size(0, 76),
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(18, 12, 18, 12)
+            Padding = new Padding(16, 10, 16, 10)
         };
         totalBox.Appearance.BackColor = Color.FromArgb(11, 16, 27);
         totalBox.Appearance.Options.UseBackColor = true;
@@ -458,30 +458,44 @@ public sealed class SeatSelectionViewControl : XtraUserControl
         };
         CineSeatTheme.AttachRoundedRegion(totalBox, 12);
 
-        var totalRow = new TablePanel
+        var totalRow = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.FromArgb(11, 16, 27)
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Color.FromArgb(11, 16, 27),
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
-        totalRow.Rows.Add(new TablePanelRow(TablePanelEntityStyle.Relative, 1f));
-        totalRow.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.Relative, 1f));
-        totalRow.Columns.Add(new TablePanelColumn(TablePanelEntityStyle.AutoSize, 1f));
+        totalRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
+        totalRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
+        totalRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        LabelControl totalCaption = CineSeatTheme.CreateLabel("Toplam Tutar", 10.5f, CineSeatTheme.TextPrimary, FontStyle.Bold);
-        totalCaption.Anchor = AnchorStyles.Left;
+        LabelControl totalCaption = CineSeatTheme.CreateLabel(
+            "Toplam Tutar",
+            10.5f,
+            CineSeatTheme.TextPrimary,
+            FontStyle.Bold,
+            HorzAlignment.Near);
+        totalCaption.AutoSizeMode = LabelAutoSizeMode.None;
+        totalCaption.Dock = DockStyle.Fill;
+        totalCaption.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        totalCaption.Appearance.TextOptions.WordWrap = WordWrap.NoWrap;
+
         _totalValue = CineSeatTheme.CreateLabel(
             CineSeatTheme.FormatPrice(0m),
-            19f,
+            16.5f,
             CineSeatTheme.GoldPrimary,
             FontStyle.Bold,
             HorzAlignment.Far);
-        _totalValue.AutoSizeMode = LabelAutoSizeMode.Horizontal;
-        _totalValue.Anchor = AnchorStyles.Right;
+        _totalValue.AutoSizeMode = LabelAutoSizeMode.None;
+        _totalValue.Dock = DockStyle.Fill;
+        _totalValue.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
+        _totalValue.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _totalValue.Appearance.TextOptions.WordWrap = WordWrap.NoWrap;
 
-        totalRow.Controls.Add(totalCaption);
-        totalRow.SetCell(totalCaption, 0, 0);
-        totalRow.Controls.Add(_totalValue);
-        totalRow.SetCell(_totalValue, 0, 1);
+        totalRow.Controls.Add(totalCaption, 0, 0);
+        totalRow.Controls.Add(_totalValue, 1, 0);
         totalBox.Controls.Add(totalRow);
 
         stack.AddAutoRow(totalBox, new Padding(0, 6, 0, 18));

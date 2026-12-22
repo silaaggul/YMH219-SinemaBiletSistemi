@@ -21,10 +21,10 @@ public sealed class CheckoutForm : XtraForm
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
     private static readonly Color PageBg = Color.FromArgb(11, 15, 26);
     private static readonly Color CardBg = Color.FromArgb(15, 21, 35);
-    private static readonly Color CardBorder = Color.FromArgb(30, 41, 62);
-    private static readonly Color InputBg = Color.FromArgb(17, 24, 39);
-    private static readonly Color InputBorder = Color.FromArgb(42, 54, 78);
-    private static readonly Color DividerColor = Color.FromArgb(26, 35, 54);
+    private static readonly Color CardBorder = Color.FromArgb(38, 52, 78);
+    private static readonly Color InputBg = Color.FromArgb(24, 33, 52);
+    private static readonly Color InputBorder = Color.FromArgb(74, 94, 130);
+    private static readonly Color DividerColor = Color.FromArgb(30, 42, 66);
 
     private static readonly Dictionary<string, string> PosterSlugByTitle = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -486,33 +486,18 @@ public sealed class CheckoutForm : XtraForm
         label.Dock = DockStyle.Fill;
         label.Margin = new Padding(0, 0, 0, 6);
 
-        var wrapper = new PanelControl
+        var wrapper = new BorderedInputHost(CardBg, InputBg, InputBorder, CineSeatTheme.GoldPrimary)
         {
             Dock = DockStyle.Fill,
-            AutoSize = false,
             Height = 44,
             MinimumSize = new Size(0, 44),
-            BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(12, 3, 12, 3)
+            Padding = new Padding(12, 4, 12, 4)
         };
-        wrapper.Appearance.BackColor = InputBg;
-        wrapper.Appearance.Options.UseBackColor = true;
-
-        bool focused = false;
-        wrapper.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(
-                new Rectangle(0, 0, wrapper.Width - 1, wrapper.Height - 1), 8);
-            using var pen = new Pen(focused ? CineSeatTheme.GoldPrimary : InputBorder, focused ? 1.3f : 1f);
-            e.Graphics.DrawPath(pen, path);
-        };
-        CineSeatTheme.AttachRoundedRegion(wrapper, 8);
 
         edit.AutoSize = false;
         edit.Properties.AutoHeight = false;
-        edit.MinimumSize = new Size(0, 38);
-        edit.Height = 38;
+        edit.MinimumSize = new Size(0, 36);
+        edit.Height = 36;
         edit.Dock = DockStyle.Fill;
         edit.BorderStyle = BorderStyles.NoBorder;
         edit.Properties.NullValuePrompt = placeholder;
@@ -526,14 +511,76 @@ public sealed class CheckoutForm : XtraForm
         edit.Properties.Appearance.Options.UseFont = true;
         edit.Properties.Appearance.Options.UseTextOptions = true;
 
-        edit.Enter += (_, _) => { focused = true; wrapper.Invalidate(); };
-        edit.Leave += (_, _) => { focused = false; wrapper.Invalidate(); };
+        // macOS/Windows VM üzerinde AltGr+Q / Option+Q / Shift+2 ile '@' girişinin yutulmasını engelle
+        edit.HandleCreated += (_, _) =>
+        {
+            if (edit.MaskBox is not null)
+            {
+                edit.MaskBox.ShortcutsEnabled = true;
+            }
+        };
+        if (edit.MaskBox is not null)
+        {
+            edit.MaskBox.ShortcutsEnabled = true;
+        }
+
+        edit.Enter += (_, _) => wrapper.SetFocused(true);
+        edit.Leave += (_, _) => wrapper.SetFocused(false);
 
         wrapper.Controls.Add(edit);
 
         block.Controls.Add(label, 0, 0);
         block.Controls.Add(wrapper, 0, 1);
         return block;
+    }
+
+    private sealed class BorderedInputHost : Panel
+    {
+        private readonly Color _outerBg;
+        private readonly Color _fillBg;
+        private readonly Color _normalBorder;
+        private readonly Color _focusedBorder;
+        private bool _focused;
+
+        public BorderedInputHost(Color outerBg, Color fillBg, Color normalBorder, Color focusedBorder)
+        {
+            _outerBg = outerBg;
+            _fillBg = fillBg;
+            _normalBorder = normalBorder;
+            _focusedBorder = focusedBorder;
+
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.UserPaint,
+                true);
+            DoubleBuffered = true;
+            BackColor = fillBg;
+        }
+
+        public void SetFocused(bool focused)
+        {
+            if (_focused != focused)
+            {
+                _focused = focused;
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(_outerBg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(rect, 8);
+            using var fill = new SolidBrush(_fillBg);
+            using var pen = new Pen(_focused ? _focusedBorder : _normalBorder, _focused ? 1.5f : 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(pen, path);
+        }
     }
 
     private void FitHeightToContent(Panel scrollHost, TableLayoutPanel rootLayout)
@@ -782,6 +829,12 @@ public sealed class CheckoutForm : XtraForm
         {
             DialogResult = DialogResult.Cancel;
             return true;
+        }
+
+        // AltGr (Ctrl+Alt) kombinasyonlarını (özellikle macOS/Windows VM'de Option+Q / AltGr+Q -> '@') yutma
+        if ((keyData & (Keys.Control | Keys.Alt)) == (Keys.Control | Keys.Alt))
+        {
+            return false;
         }
 
         return base.ProcessCmdKey(ref msg, keyData);

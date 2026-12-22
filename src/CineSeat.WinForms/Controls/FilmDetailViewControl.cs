@@ -39,7 +39,7 @@ public sealed class FilmDetailViewControl : XtraUserControl
     private LabelControl _metaLabel = null!;
     private LabelControl _titleLabel = null!;
     private LabelControl? _subtitleLabel;
-    private readonly List<PanelControl> _genreChips = new();
+    private FlowLayoutPanel _genreFlowPanel = null!;
     private LabelControl _descriptionLabel = null!;
     private LabelControl _directorHeaderLabel = null!;
     private LabelControl? _castListLabel;
@@ -137,7 +137,17 @@ public sealed class FilmDetailViewControl : XtraUserControl
             hero.Controls.Add(_subtitleLabel);
         }
 
-        // 4) Tür etiketleri
+        // 4) Tür etiketleri (WrapContents = true + dinamik metin ölçümü ile kırpmasız FlowLayoutPanel)
+        _genreFlowPanel = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+
         string[] genres = _film.Genres.Split(
             new[] { '/', ',' },
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -145,9 +155,10 @@ public sealed class FilmDetailViewControl : XtraUserControl
         foreach (string genre in genres)
         {
             PanelControl chip = CreateGenrePill(genre);
-            _genreChips.Add(chip);
-            hero.Controls.Add(chip);
+            _genreFlowPanel.Controls.Add(chip);
         }
+
+        hero.Controls.Add(_genreFlowPanel);
 
         // 5) Film özeti
         _descriptionLabel = CreateTransparentLabel(
@@ -273,23 +284,13 @@ public sealed class FilmDetailViewControl : XtraUserControl
             y += 10;
         }
 
-        // Satır 4: Tür rozetleri
-        int chipX = left;
-        int chipRowHeight = 0;
-        foreach (PanelControl chip in _genreChips)
-        {
-            if (chipX + chip.Width > left + maxTextWidth && chipX > left)
-            {
-                chipX = left;
-                y += chipRowHeight + 6;
-                chipRowHeight = 0;
-            }
-
-            chip.Location = new Point(chipX, y);
-            chipX += chip.Width + 8;
-            chipRowHeight = Math.Max(chipRowHeight, chip.Height);
-        }
-        y += chipRowHeight + 18;
+        // Satır 4: Tür rozetleri (FlowLayoutPanel, WrapContents = true)
+        _genreFlowPanel.MaximumSize = new Size(maxTextWidth + 20, 0);
+        _genreFlowPanel.Location = new Point(left, y);
+        _genreFlowPanel.PerformLayout();
+        Size genrePreferred = _genreFlowPanel.GetPreferredSize(new Size(maxTextWidth + 20, 0));
+        _genreFlowPanel.Size = new Size(Math.Min(maxTextWidth + 20, Math.Max(genrePreferred.Width, 100)), Math.Max(32, genrePreferred.Height));
+        y += _genreFlowPanel.Height + 14;
 
         // Satır 5: Özet (yüksek DPI'da yönetmen satırıyla çakışmaması için kesin satır yüksekliği)
         _descriptionLabel.MaximumSize = new Size(maxTextWidth, 0);
@@ -318,10 +319,21 @@ public sealed class FilmDetailViewControl : XtraUserControl
             y += 16;
         }
 
-        // Satır 7: ★ IMDb + Standart & VIP Fiyat Rozetleri
-        int ratingRowHeight = Math.Max(_ratingValueLabel.PreferredSize.Height, _standardPriceChip?.Height ?? 32);
+        // Satır 7: ★ IMDb + Standart & VIP Fiyat Rozetleri (alt taban kırpması olmadan dikey ortalı)
+        int ratingValueH = _ratingValueLabel.PreferredSize.Height + 4;
+        int ratingCaptionH = _ratingCaptionLabel.PreferredSize.Height + 6;
+        int priceChipH = _standardPriceChip?.Height ?? 36;
+        int ratingRowHeight = Math.Max(46, Math.Max(ratingValueH, Math.Max(ratingCaptionH, priceChipH)));
+
+        _starLabel.Height = ratingRowHeight;
+        _starLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         _starLabel.Location = new Point(left, y + (ratingRowHeight - _starLabel.PreferredSize.Height) / 2);
+
+        _ratingValueLabel.Height = ratingRowHeight;
+        _ratingValueLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         _ratingValueLabel.Location = new Point(_starLabel.Right + 5, y + (ratingRowHeight - _ratingValueLabel.PreferredSize.Height) / 2);
+
+        _ratingCaptionLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         _ratingCaptionLabel.Location = new Point(_ratingValueLabel.Right + 8, y + (ratingRowHeight - _ratingCaptionLabel.PreferredSize.Height) / 2);
 
         int badgeX = _ratingCaptionLabel.Right + 16;
@@ -335,7 +347,7 @@ public sealed class FilmDetailViewControl : XtraUserControl
             _vipPriceChip.Location = new Point(badgeX, y + (ratingRowHeight - _vipPriceChip.Height) / 2);
         }
 
-        y += ratingRowHeight + 22;
+        y += ratingRowHeight + 24;
 
         // Satır 8: BİLETİNİ AL & FRAGMAN
         _buyTicketButton.Location = new Point(left, y);
@@ -452,10 +464,12 @@ public sealed class FilmDetailViewControl : XtraUserControl
 
         var card = new PanelControl
         {
-            Size = new Size(168, 86),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(178, 98),
             Margin = new Padding(0, 0, 14, 14),
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(16, 12, 14, 12)
+            Padding = new Padding(16, 12, 16, 14)
         };
         card.Appearance.Options.UseBackColor = true;
 
@@ -477,12 +491,13 @@ public sealed class FilmDetailViewControl : XtraUserControl
 
         LabelControl seatsLabel = CineSeatTheme.CreateLabel(
             soldOut ? "Tükendi" : $"{screening.AvailableSeats} Boş Koltuk",
-            8.5f,
-            CineSeatTheme.TextSecondary);
+            9f,
+            CineSeatTheme.TextSecondary,
+            wrap: true);
         seatsLabel.Dock = DockStyle.Fill;
 
-        cardStack.AddAutoRow(timeLabel, new Padding(0, 0, 0, 6));
-        cardStack.AddAutoRow(seatsLabel);
+        cardStack.AddAutoRow(timeLabel, new Padding(0, 0, 0, 8));
+        cardStack.AddAutoRow(seatsLabel, new Padding(0, 0, 0, 2));
         card.Controls.Add(cardStack);
 
         var cardRef = new SessionCardRefs(screening, card, cardStack, timeLabel, seatsLabel, soldOut);
@@ -650,59 +665,96 @@ public sealed class FilmDetailViewControl : XtraUserControl
 
     private static PanelControl CreateGenrePill(string genre)
     {
-        using Font font = CineSeatTheme.CreateFont(8.5f, FontStyle.Bold);
-        Size textSize = TextRenderer.MeasureText(genre, font);
+        using Font font = CineSeatTheme.CreateFont(8.8f, FontStyle.Bold);
+        Size textSize = TextRenderer.MeasureText(
+            genre,
+            font,
+            Size.Empty,
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+
+        int width = textSize.Width + 28;
+        int height = Math.Max(30, textSize.Height + 12);
 
         var pill = new PanelControl
         {
             BorderStyle = BorderStyles.NoBorder,
-            Size = new Size(textSize.Width + 22, 26)
+            Size = new Size(width, height),
+            MinimumSize = new Size(width, height),
+            Margin = new Padding(0, 0, 10, 8),
+            Padding = new Padding(8, 2, 8, 2)
         };
         pill.Appearance.BackColor = Color.FromArgb(28, 35, 52);
         pill.Appearance.Options.UseBackColor = true;
 
-        LabelControl lbl = CineSeatTheme.CreateLabel(genre, 8.5f, Color.FromArgb(226, 232, 240), FontStyle.Bold);
-        lbl.Location = new Point(11, 5);
+        LabelControl lbl = CineSeatTheme.CreateLabel(
+            genre,
+            8.8f,
+            Color.FromArgb(226, 232, 240),
+            FontStyle.Bold,
+            HorzAlignment.Center);
+        lbl.AutoSizeMode = LabelAutoSizeMode.None;
+        lbl.Dock = DockStyle.Fill;
+        lbl.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        lbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        lbl.Appearance.TextOptions.WordWrap = WordWrap.NoWrap;
         pill.Controls.Add(lbl);
 
         pill.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(
-                new Rectangle(0, 0, pill.Width - 1, pill.Height - 1), 6);
-            using var pen = new Pen(Color.FromArgb(52, 65, 92), 1f);
+                new Rectangle(0, 0, pill.Width - 1, pill.Height - 1), 7);
+            using var pen = new Pen(Color.FromArgb(62, 78, 110), 1f);
             e.Graphics.DrawPath(pen, path);
         };
-        CineSeatTheme.AttachRoundedRegion(pill, 6);
+        CineSeatTheme.AttachRoundedRegion(pill, 7);
         return pill;
     }
 
     private static PanelControl CreateSalonPill(string hallName)
     {
-        using Font font = CineSeatTheme.CreateFont(8.5f, FontStyle.Bold);
-        Size textSize = TextRenderer.MeasureText(hallName, font);
+        using Font font = CineSeatTheme.CreateFont(8.8f, FontStyle.Bold);
+        Size textSize = TextRenderer.MeasureText(
+            hallName,
+            font,
+            Size.Empty,
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+
+        int width = textSize.Width + 32;
+        int height = Math.Max(32, textSize.Height + 12);
 
         var pill = new PanelControl
         {
             BorderStyle = BorderStyles.NoBorder,
-            Size = new Size(textSize.Width + 28, 30)
+            Size = new Size(width, height),
+            MinimumSize = new Size(width, height),
+            Padding = new Padding(10, 2, 10, 2)
         };
         pill.Appearance.BackColor = Color.FromArgb(13, 25, 45);
         pill.Appearance.Options.UseBackColor = true;
 
-        LabelControl lbl = CineSeatTheme.CreateLabel(hallName, 8.5f, Color.FromArgb(125, 211, 252), FontStyle.Bold);
-        lbl.Location = new Point(14, 7);
+        LabelControl lbl = CineSeatTheme.CreateLabel(
+            hallName,
+            8.8f,
+            Color.FromArgb(125, 211, 252),
+            FontStyle.Bold,
+            HorzAlignment.Center);
+        lbl.AutoSizeMode = LabelAutoSizeMode.None;
+        lbl.Dock = DockStyle.Fill;
+        lbl.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        lbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        lbl.Appearance.TextOptions.WordWrap = WordWrap.NoWrap;
         pill.Controls.Add(lbl);
 
         pill.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(
-                new Rectangle(0, 0, pill.Width - 1, pill.Height - 1), 15);
+                new Rectangle(0, 0, pill.Width - 1, pill.Height - 1), height / 2);
             using var pen = new Pen(Color.FromArgb(30, 64, 110), 1f);
             e.Graphics.DrawPath(pen, path);
         };
-        CineSeatTheme.AttachRoundedRegion(pill, 15);
+        CineSeatTheme.AttachRoundedRegion(pill, height / 2);
         return pill;
     }
 

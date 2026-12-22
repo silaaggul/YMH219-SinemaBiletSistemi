@@ -138,21 +138,30 @@ public static class CineSeatTheme
         float fontSize = 8.5f,
         FontStyle style = FontStyle.Bold)
     {
-        LabelControl label = CreateLabel(htmlText, fontSize, foreColor, style, html: true);
+        LabelControl label = CreateLabel(htmlText, fontSize, foreColor, style, HorzAlignment.Center, html: true);
+        label.AutoSizeMode = LabelAutoSizeMode.None;
+        label.Dock = DockStyle.Fill;
+        label.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        label.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        label.Appearance.TextOptions.WordWrap = WordWrap.NoWrap;
 
         using Font font = CreateFont(fontSize, style);
-        Size textSize = TextRenderer.MeasureText(plainText, font);
+        Size textSize = TextRenderer.MeasureText(
+            plainText,
+            font,
+            Size.Empty,
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
 
         var panel = new PanelControl
         {
             BorderStyle = BorderStyles.NoBorder,
-            Size = new Size(textSize.Width + 30, textSize.Height + 14),
-            Margin = new Padding(0, 0, 8, 0)
+            Size = new Size(textSize.Width + 34, Math.Max(34, textSize.Height + 16)),
+            Margin = new Padding(0, 0, 8, 0),
+            Padding = new Padding(10, 2, 10, 2)
         };
         panel.Appearance.BackColor = backColor;
         panel.Appearance.Options.UseBackColor = true;
 
-        label.Location = new Point(15, 7);
         panel.Controls.Add(label);
 
         panel.Paint += (_, e) =>

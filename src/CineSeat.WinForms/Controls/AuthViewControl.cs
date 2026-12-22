@@ -23,9 +23,9 @@ public sealed class AuthViewControl : XtraUserControl
 {
     private static readonly Color PageBg = CineSeatTheme.BackgroundPrimary;
     private static readonly Color CardBg = Color.FromArgb(15, 21, 35);
-    private static readonly Color CardBorder = Color.FromArgb(38, 52, 78);
-    private static readonly Color InputBg = Color.FromArgb(17, 24, 39);
-    private static readonly Color InputBorder = Color.FromArgb(44, 58, 84);
+    private static readonly Color CardBorder = Color.FromArgb(44, 60, 88);
+    private static readonly Color InputBg = Color.FromArgb(24, 33, 52);
+    private static readonly Color InputBorder = Color.FromArgb(74, 94, 130);
 
     private readonly UserSessionService _sessionService;
     private readonly Panel _scrollHost;
@@ -35,6 +35,7 @@ public sealed class AuthViewControl : XtraUserControl
     private readonly LabelControl _subtitleLabel;
     private readonly SimpleButton _loginTabButton;
     private readonly SimpleButton _registerTabButton;
+    private TabUnderlineBar _tabUnderlineBar = null!;
 
     private readonly TableLayoutPanel _nameBlock;
     private readonly TextEdit _nameEdit = new();
@@ -145,8 +146,8 @@ public sealed class AuthViewControl : XtraUserControl
         _subtitleLabel.Margin = new Padding(0, 0, 0, 20);
         AddAutoRow(_rootStack, _subtitleLabel);
 
-        // 2. Üst sekme çubuğu (Giriş Yap | Üye Ol)
-        PanelControl tabBar = BuildModeTabBar(out _loginTabButton, out _registerTabButton);
+        // 2. Üst sekme çubuğu (Giriş Yap | Üye Ol — %50-%50 kesintisiz altın vurgu çizgisi)
+        Panel tabBar = BuildModeTabBar(out _loginTabButton, out _registerTabButton, out _tabUnderlineBar);
         tabBar.Margin = new Padding(0, 0, 0, 18);
         AddAutoRow(_rootStack, tabBar);
 
@@ -342,28 +343,33 @@ public sealed class AuthViewControl : XtraUserControl
         CineSeatTheme.AttachRoundedRegion(button, 12);
     }
 
-    private PanelControl BuildModeTabBar(out SimpleButton loginTab, out SimpleButton registerTab)
+    private Panel BuildModeTabBar(
+        out SimpleButton loginTab,
+        out SimpleButton registerTab,
+        out TabUnderlineBar underlineBar)
     {
-        var container = new PanelControl
+        var container = new Panel
         {
             Dock = DockStyle.Top,
             AutoSize = false,
-            Height = 48,
-            MinimumSize = new Size(0, 48),
-            BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(4)
+            Height = 50,
+            MinimumSize = new Size(0, 50),
+            BackColor = Color.FromArgb(11, 16, 27),
+            Padding = Padding.Empty
         };
-        container.Appearance.BackColor = Color.FromArgb(11, 16, 27);
-        container.Appearance.Options.UseBackColor = true;
-        container.Paint += (_, e) =>
+
+        var outer = new TableLayoutPanel
         {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(
-                new Rectangle(0, 0, container.Width - 1, container.Height - 1), 10);
-            using var pen = new Pen(InputBorder, 1f);
-            e.Graphics.DrawPath(pen, path);
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = Color.FromArgb(11, 16, 27),
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
-        CineSeatTheme.AttachRoundedRegion(container, 10);
+        outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        outer.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        outer.RowStyles.Add(new RowStyle(SizeType.Absolute, 3f));
 
         var grid = new TableLayoutPanel
         {
@@ -371,7 +377,8 @@ public sealed class AuthViewControl : XtraUserControl
             ColumnCount = 2,
             RowCount = 1,
             BackColor = Color.FromArgb(11, 16, 27),
-            Margin = Padding.Empty
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
@@ -385,7 +392,16 @@ public sealed class AuthViewControl : XtraUserControl
 
         grid.Controls.Add(loginTab, 0, 0);
         grid.Controls.Add(registerTab, 1, 0);
-        container.Controls.Add(grid);
+
+        underlineBar = new TabUnderlineBar
+        {
+            Dock = DockStyle.Fill,
+            Height = 3
+        };
+
+        outer.Controls.Add(grid, 0, 0);
+        outer.Controls.Add(underlineBar, 0, 1);
+        container.Controls.Add(outer);
         return container;
     }
 
@@ -395,18 +411,20 @@ public sealed class AuthViewControl : XtraUserControl
         {
             Text = text,
             Dock = DockStyle.Fill,
-            Margin = new Padding(2),
+            Margin = Padding.Empty,
             AllowFocus = false,
             Cursor = Cursors.Hand
         };
         button.LookAndFeel.UseDefaultLookAndFeel = false;
         button.LookAndFeel.Style = LookAndFeelStyle.Flat;
         button.ButtonStyle = BorderStyles.NoBorder;
-        button.Appearance.Font = CineSeatTheme.CreateFont(9.5f, FontStyle.Bold);
+        button.Appearance.Font = CineSeatTheme.CreateFont(9.6f, FontStyle.Bold);
+        button.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        button.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         button.Appearance.Options.UseFont = true;
         button.Appearance.Options.UseBackColor = true;
         button.Appearance.Options.UseForeColor = true;
-        CineSeatTheme.AttachRoundedRegion(button, 8);
+        button.Appearance.Options.UseTextOptions = true;
         return button;
     }
 
@@ -430,7 +448,7 @@ public sealed class AuthViewControl : XtraUserControl
         label.Dock = DockStyle.Fill;
         label.Margin = new Padding(0, 0, 0, 6);
 
-        PanelControl wrapper = CreateInputWrapper(edit, placeholder);
+        BorderedInputHost wrapper = CreateInputWrapper(edit, placeholder);
 
         block.Controls.Add(label, 0, 0);
         block.Controls.Add(wrapper, 0, 1);
@@ -463,28 +481,13 @@ public sealed class AuthViewControl : XtraUserControl
 
         edit.Properties.UseSystemPasswordChar = true;
 
-        var wrapper = new PanelControl
+        var wrapper = new BorderedInputHost(CardBg, InputBg, InputBorder, CineSeatTheme.GoldPrimary)
         {
             Dock = DockStyle.Fill,
-            AutoSize = false,
             Height = 44,
             MinimumSize = new Size(0, 44),
-            BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(12, 3, 8, 3)
+            Padding = new Padding(12, 4, 6, 4)
         };
-        wrapper.Appearance.BackColor = InputBg;
-        wrapper.Appearance.Options.UseBackColor = true;
-
-        bool focused = false;
-        wrapper.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(
-                new Rectangle(0, 0, wrapper.Width - 1, wrapper.Height - 1), 8);
-            using var pen = new Pen(focused ? CineSeatTheme.GoldPrimary : InputBorder, focused ? 1.3f : 1f);
-            e.Graphics.DrawPath(pen, path);
-        };
-        CineSeatTheme.AttachRoundedRegion(wrapper, 8);
 
         var innerRow = new TableLayoutPanel
         {
@@ -492,15 +495,16 @@ public sealed class AuthViewControl : XtraUserControl
             ColumnCount = 2,
             RowCount = 1,
             BackColor = InputBg,
-            Margin = Padding.Empty
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
         innerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        innerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84f));
+        innerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82f));
         innerRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         ConfigureTextEdit(edit, placeholder);
-        edit.Enter += (_, _) => { focused = true; wrapper.Invalidate(); };
-        edit.Leave += (_, _) => { focused = false; wrapper.Invalidate(); };
+        edit.Enter += (_, _) => wrapper.SetFocused(true);
+        edit.Leave += (_, _) => wrapper.SetFocused(false);
 
         toggleButton = new SimpleButton
         {
@@ -508,22 +512,21 @@ public sealed class AuthViewControl : XtraUserControl
             Dock = DockStyle.Fill,
             AllowFocus = false,
             Cursor = Cursors.Hand,
-            Margin = new Padding(6, 3, 0, 3)
+            Margin = new Padding(6, 2, 0, 2)
         };
         toggleButton.LookAndFeel.UseDefaultLookAndFeel = false;
         toggleButton.LookAndFeel.Style = LookAndFeelStyle.Flat;
         toggleButton.ButtonStyle = BorderStyles.NoBorder;
-        toggleButton.Appearance.BackColor = Color.FromArgb(26, 35, 54);
+        toggleButton.Appearance.BackColor = Color.FromArgb(30, 42, 66);
         toggleButton.Appearance.ForeColor = CineSeatTheme.TextSecondary;
         toggleButton.Appearance.Font = CineSeatTheme.CreateFont(8.2f, FontStyle.Bold);
         toggleButton.Appearance.Options.UseBackColor = true;
         toggleButton.Appearance.Options.UseForeColor = true;
         toggleButton.Appearance.Options.UseFont = true;
-        toggleButton.AppearanceHovered.BackColor = Color.FromArgb(36, 48, 72);
+        toggleButton.AppearanceHovered.BackColor = Color.FromArgb(40, 54, 84);
         toggleButton.AppearanceHovered.ForeColor = CineSeatTheme.GoldPrimary;
         toggleButton.AppearanceHovered.Options.UseBackColor = true;
         toggleButton.AppearanceHovered.Options.UseForeColor = true;
-        CineSeatTheme.AttachRoundedRegion(toggleButton, 6);
         toggleButton.Click += (_, _) => TogglePasswordVisibility();
 
         innerRow.Controls.Add(edit, 0, 0);
@@ -535,34 +538,19 @@ public sealed class AuthViewControl : XtraUserControl
         return block;
     }
 
-    private static PanelControl CreateInputWrapper(TextEdit edit, string placeholder)
+    private static BorderedInputHost CreateInputWrapper(TextEdit edit, string placeholder)
     {
-        var wrapper = new PanelControl
+        var wrapper = new BorderedInputHost(CardBg, InputBg, InputBorder, CineSeatTheme.GoldPrimary)
         {
             Dock = DockStyle.Fill,
-            AutoSize = false,
             Height = 44,
             MinimumSize = new Size(0, 44),
-            BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(12, 3, 12, 3)
+            Padding = new Padding(12, 4, 12, 4)
         };
-        wrapper.Appearance.BackColor = InputBg;
-        wrapper.Appearance.Options.UseBackColor = true;
-
-        bool focused = false;
-        wrapper.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(
-                new Rectangle(0, 0, wrapper.Width - 1, wrapper.Height - 1), 8);
-            using var pen = new Pen(focused ? CineSeatTheme.GoldPrimary : InputBorder, focused ? 1.3f : 1f);
-            e.Graphics.DrawPath(pen, path);
-        };
-        CineSeatTheme.AttachRoundedRegion(wrapper, 8);
 
         ConfigureTextEdit(edit, placeholder);
-        edit.Enter += (_, _) => { focused = true; wrapper.Invalidate(); };
-        edit.Leave += (_, _) => { focused = false; wrapper.Invalidate(); };
+        edit.Enter += (_, _) => wrapper.SetFocused(true);
+        edit.Leave += (_, _) => wrapper.SetFocused(false);
 
         wrapper.Controls.Add(edit);
         return wrapper;
@@ -572,8 +560,8 @@ public sealed class AuthViewControl : XtraUserControl
     {
         edit.AutoSize = false;
         edit.Properties.AutoHeight = false;
-        edit.MinimumSize = new Size(0, 38);
-        edit.Height = 38;
+        edit.MinimumSize = new Size(0, 36);
+        edit.Height = 36;
         edit.Dock = DockStyle.Fill;
         edit.BorderStyle = BorderStyles.NoBorder;
         edit.Properties.NullValuePrompt = placeholder;
@@ -586,6 +574,17 @@ public sealed class AuthViewControl : XtraUserControl
         edit.Properties.Appearance.Options.UseForeColor = true;
         edit.Properties.Appearance.Options.UseFont = true;
         edit.Properties.Appearance.Options.UseTextOptions = true;
+        edit.HandleCreated += (_, _) =>
+        {
+            if (edit.MaskBox is not null)
+            {
+                edit.MaskBox.ShortcutsEnabled = true;
+            }
+        };
+        if (edit.MaskBox is not null)
+        {
+            edit.MaskBox.ShortcutsEnabled = true;
+        }
     }
 
     private static void AddAutoRow(TableLayoutPanel table, Control control)
@@ -622,6 +621,19 @@ public sealed class AuthViewControl : XtraUserControl
 
         StyleTabState(_loginTabButton, active: !isRegister);
         StyleTabState(_registerTabButton, active: isRegister);
+        _tabUnderlineBar.SetActiveIndex(isRegister ? 1 : 0);
+        _loginTabButton.Invalidate();
+        _registerTabButton.Invalidate();
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if ((keyData & (Keys.Control | Keys.Alt)) == (Keys.Control | Keys.Alt))
+        {
+            return false;
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 
     private static void StyleTabState(SimpleButton button, bool active)
@@ -775,6 +787,93 @@ public sealed class AuthViewControl : XtraUserControl
             {
                 _submitButton.Enabled = true;
             }
+        }
+    }
+
+    private sealed class TabUnderlineBar : Control
+    {
+        private int _activeIndex;
+
+        public TabUnderlineBar()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.UserPaint,
+                true);
+            DoubleBuffered = true;
+            BackColor = Color.FromArgb(11, 16, 27);
+        }
+
+        public void SetActiveIndex(int index)
+        {
+            if (_activeIndex != index)
+            {
+                _activeIndex = index;
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Color.FromArgb(38, 52, 78));
+
+            int halfW = Width / 2;
+            int x = _activeIndex == 0 ? 0 : halfW;
+            int w = _activeIndex == 0 ? halfW : Width - halfW;
+            using var gold = new SolidBrush(CineSeatTheme.GoldPrimary);
+            g.FillRectangle(gold, x, 0, Math.Max(0, w), Height);
+        }
+    }
+
+    private sealed class BorderedInputHost : Panel
+    {
+        private readonly Color _outerBg;
+        private readonly Color _fillBg;
+        private readonly Color _normalBorder;
+        private readonly Color _focusedBorder;
+        private bool _focused;
+
+        public BorderedInputHost(Color outerBg, Color fillBg, Color normalBorder, Color focusedBorder)
+        {
+            _outerBg = outerBg;
+            _fillBg = fillBg;
+            _normalBorder = normalBorder;
+            _focusedBorder = focusedBorder;
+
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.UserPaint,
+                true);
+            DoubleBuffered = true;
+            BackColor = fillBg;
+        }
+
+        public void SetFocused(bool focused)
+        {
+            if (_focused != focused)
+            {
+                _focused = focused;
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(_outerBg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            using GraphicsPath path = CineSeatTheme.CreateRoundedRectanglePath(rect, 8);
+            using var fill = new SolidBrush(_fillBg);
+            using var pen = new Pen(_focused ? _focusedBorder : _normalBorder, _focused ? 1.5f : 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(pen, path);
         }
     }
 
