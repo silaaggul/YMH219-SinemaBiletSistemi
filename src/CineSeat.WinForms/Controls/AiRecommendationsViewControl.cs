@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using CineSeat.Application.DTOs;
 using CineSeat.Application.Interfaces;
 using CineSeat.WinForms.Services;
@@ -90,11 +91,9 @@ public sealed class AiRecommendationsViewControl : XtraUserControl
 
     public async Task InitializeAsync()
     {
-        bool configured = await _runner.RunAsync<IFilmRecommendationService, bool>(
-            service => Task.FromResult(service.IsApiKeyConfigured));
-        UpdateStatusPill(
-            configured,
-            configured ? "Gemini AI sohbeti aktif." : "GEMINI_API_KEY tanımlı değil; dinamik yerel mod aktif.");
+        string provider = await _runner.RunAsync<IFilmRecommendationService, string>(
+            service => service.DetectActiveProviderAsync());
+        UpdateStatusPill(provider);
 
         if (!_initialized)
         {
@@ -209,28 +208,47 @@ public sealed class AiRecommendationsViewControl : XtraUserControl
         return pill;
     }
 
-    private void UpdateStatusPill(bool geminiConnected, string? hintText = null)
+    private void UpdateStatusPill(string activeProvider, string? hintText = null)
     {
-        string text = geminiConnected ? "● Gemini Bağlı" : "● Yedek Mod";
+        string text;
+        Color fg;
+        Color bg;
+        string defaultHint;
+
+        if (string.Equals(activeProvider, "Gemini", StringComparison.OrdinalIgnoreCase))
+        {
+            text = "● Gemini Bağlı";
+            fg = Color.FromArgb(74, 222, 128);
+            bg = Color.FromArgb(14, 40, 28);
+            defaultHint = "Google Gemini API aktif — katalog tabanlı sohbet hazır.";
+        }
+        else if (string.Equals(activeProvider, "Ollama", StringComparison.OrdinalIgnoreCase))
+        {
+            text = "● Ollama Yerel";
+            fg = CineSeatTheme.GoldPrimary;
+            bg = Color.FromArgb(40, 31, 16);
+            defaultHint = "Yerel Ollama AI modeli aktif — katalog tabanlı sohbet hazır.";
+        }
+        else
+        {
+            text = "● Bağlantı Yok";
+            fg = Color.FromArgb(248, 113, 113);
+            bg = Color.FromArgb(46, 20, 26);
+            defaultHint = "Gemini veya Ollama sunucusuna erişilemiyor.";
+        }
+
         _statusLabel.Text = text;
-        _statusLabel.Appearance.ForeColor = geminiConnected
-            ? Color.FromArgb(74, 222, 128)
-            : CineSeatTheme.GoldPrimary;
-        _statusPill.Appearance.BackColor = geminiConnected
-            ? Color.FromArgb(14, 40, 28)
-            : Color.FromArgb(40, 31, 16);
+        _statusLabel.Appearance.ForeColor = fg;
+        _statusPill.Appearance.BackColor = bg;
 
         using Font font = CineSeatTheme.CreateFont(8.4f, FontStyle.Bold);
         Size measured = TextRenderer.MeasureText(text, font);
-        int width = Math.Max(124, measured.Width + 32);
+        int width = Math.Max(130, measured.Width + 32);
         int height = Math.Max(30, measured.Height + 12);
         _statusPill.Size = new Size(width, height);
         _statusPill.Invalidate();
 
-        if (!string.IsNullOrWhiteSpace(hintText))
-        {
-            _modeHintLabel.Text = hintText;
-        }
+        _modeHintLabel.Text = !string.IsNullOrWhiteSpace(hintText) ? hintText : defaultHint;
     }
 
     // ------------------------------------------------------------------ Alt Mesaj Barı
@@ -419,11 +437,15 @@ public sealed class AiRecommendationsViewControl : XtraUserControl
             }
 
             RemoveThinkingIndicator();
-            UpdateStatusPill(response.UsedGeminiApi, response.StatusMessage);
+            UpdateStatusPill(response.ActiveProvider, response.StatusMessage);
 
-            string replyText = string.IsNullOrWhiteSpace(response.AssistantReply)
-                ? "İsteğine göre vizyondaki en uygun filmleri seçtim:"
-                : response.AssistantReply;
+            string replyText = SanitizeForDisplay(response.AssistantReply);
+            if (string.IsNullOrWhiteSpace(replyText))
+            {
+                replyText = response.Recommendations.Count > 0
+                    ? "İsteğine göre vizyondaki katalogdan en uygun filmleri seçtim:"
+                    : "Nasıl bir film izlemek istediğini yazarsan vizyondaki filmlerden önerebilirim.";
+            }
 
             _conversationHistory.Add(new ChatTurnDto("model", replyText));
             AddChatRow(isUser: false, replyText, response.Recommendations);
@@ -530,6 +552,51 @@ public sealed class AiRecommendationsViewControl : XtraUserControl
 
         Control last = _chatStreamPanel.Controls[_chatStreamPanel.Controls.Count - 1];
         _chatScrollHost.ScrollControlIntoView(last);
+    }
+
+    private static string SanitizeForDisplay(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        string cleaned = text;
+        string[] promptArtifacts =
+        {
+            "Samimi Türkçe sohbet yanıtı.",
+            "Samimi Türkçe sohbet yanıtı",
+            "Tek satırlık kısa Türkçe gerekçe.",
+            "Tek satırlık kısa Türkçe gerekçe",
+            "Samimi 1-2 cümlelik Türkçe yanıt.",
+            "<kısa doğal Türkçe yanıt>",
+            "İşte önerim!",
+            "İşte önerim:",
+            "İşte önerilerim!",
+            "İşte önerilerim:"
+        };
+
+        foreach (string artifact in promptArtifacts)
+        {
+            cleaned = cleaned.Replace(artifact, string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+
+        cleaned = Regex.Replace(cleaned, @"(?im)^.*?\b(film\s*_?\s*id|match\s*_?\s*score|recommendations)\s*[:=].*$", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"(?i)\bfilm\s*_?\s*id\s*[:=]\s*""?\d+""?", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"(?i)\bmatch\s*_?\s*score\s*[:=]\s*""?\d+""?", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"(?i)özür dilerim[^.!?\n]*veritaban[^.!?\n]*[.!?]?", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"(?i)veritabanımızda\s+film\s+önerileri\s+yapabilmem[^.!?\n]*[.!?]?", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"(?i)bu filmler genellikle[^.!?\n]*[.!?]?", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"(?i)bu film(?:ler)? genellikle[^.!?\n]*[.!?]?", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"\*\*(.*?)\*\*", "$1", RegexOptions.Singleline);
+        cleaned = Regex.Replace(cleaned, @"__(.*?)__", "$1", RegexOptions.Singleline);
+        cleaned = cleaned.Replace("**", string.Empty, StringComparison.Ordinal);
+        cleaned = cleaned.Replace("__", string.Empty, StringComparison.Ordinal);
+        cleaned = cleaned.Replace("`", string.Empty, StringComparison.Ordinal);
+        cleaned = Regex.Replace(cleaned, @"[\{\}\[\]]", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"(?m)^\s*[-•*,:;]+\s*$", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"\n{3,}", "\n\n");
+        return cleaned.Trim().Trim('"', ',', ';').Trim();
     }
 
     private static void AddAutoRow(TableLayoutPanel table, Control control)
@@ -700,6 +767,7 @@ public sealed class AiRecommendationsViewControl : XtraUserControl
     {
         private readonly MiniThumb _thumb;
         private readonly LabelControl _titleLabel;
+        private readonly LabelControl _metaLabel;
         private readonly LabelControl _reasonLabel;
         private readonly SimpleButton _actionButton;
 
@@ -737,36 +805,51 @@ public sealed class AiRecommendationsViewControl : XtraUserControl
             Bitmap bmp = CineSeatTheme.LoadFilmPoster(summary, isBackdrop: false);
             trackBitmap?.Invoke(bmp);
 
-            _thumb = new MiniThumb(bmp) { Size = new Size(46, 66) };
+            _thumb = new MiniThumb(bmp) { Size = new Size(52, 74) };
 
             string fullTitle = string.IsNullOrWhiteSpace(item.FilmSubtitle)
                 ? item.FilmTitle
                 : $"{item.FilmTitle}: {item.FilmSubtitle}";
 
             _titleLabel = CineSeatTheme.CreateLabel(
-                $"<b><color=#FFFFFF>{fullTitle}</color></b>   <color=#F5B700>★ {item.ImdbRating.ToString("0.0", CultureInfo.InvariantCulture)}</color>   <color=#94A3B8>• {item.FormattedDuration} • %{item.MatchScore} Uyum</color>",
-                9.2f,
-                CineSeatTheme.TextPrimary,
-                html: true);
+                fullTitle,
+                10.4f,
+                Color.White,
+                FontStyle.Bold);
             _titleLabel.AutoSizeMode = LabelAutoSizeMode.None;
+            _titleLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
             _titleLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
             _titleLabel.Appearance.TextOptions.WordWrap = WordWrap.NoWrap;
 
+            _metaLabel = CineSeatTheme.CreateLabel(
+                $"<color=#F5B700>★ {item.ImdbRating.ToString("0.0", CultureInfo.InvariantCulture)}</color>   <color=#CBD5E1>•  {item.FormattedDuration}</color>   <color=#94A3B8>•  %{item.MatchScore} Uyum</color>",
+                9.6f,
+                CineSeatTheme.TextPrimary,
+                FontStyle.Bold,
+                html: true);
+            _metaLabel.AutoSizeMode = LabelAutoSizeMode.None;
+            _metaLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            _metaLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+            _metaLabel.Appearance.TextOptions.WordWrap = WordWrap.NoWrap;
+
+            string dbFacts = $"{item.Genres}  •  {item.PrimaryHallName}";
+
             _reasonLabel = CineSeatTheme.CreateLabel(
-                item.Reason,
-                8.5f,
+                dbFacts,
+                9.0f,
                 Color.FromArgb(203, 213, 225),
                 wrap: true);
             _reasonLabel.AutoSizeMode = LabelAutoSizeMode.None;
             _reasonLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
 
             _actionButton = new SimpleButton { Text = "Seansları Gör / Bilet Al  ›" };
-            CineSeatTheme.StylePrimaryGoldButton(_actionButton, 8.4f, 9, 14, 34);
+            CineSeatTheme.StylePrimaryGoldButton(_actionButton, 8.8f, 9, 14, 38);
             int capturedId = item.FilmId;
             _actionButton.Click += (_, _) => onFilmSelected?.Invoke(capturedId);
 
             Controls.Add(_thumb);
             Controls.Add(_titleLabel);
+            Controls.Add(_metaLabel);
             Controls.Add(_reasonLabel);
             Controls.Add(_actionButton);
         }
@@ -774,25 +857,29 @@ public sealed class AiRecommendationsViewControl : XtraUserControl
         public void ArrangeForWidth(int width)
         {
             Width = width;
-            int pad = 10;
+            int pad = 12;
             int btnW = _actionButton.Width;
-            int textLeft = pad + _thumb.Width + 12;
+            int textLeft = pad + _thumb.Width + 14;
             int textW = Math.Max(140, width - textLeft - btnW - (pad * 2));
 
-            using Font rf = CineSeatTheme.CreateFont(8.5f);
+            int titleH = 26;
+            int metaH = 26;
+
+            using Font rf = CineSeatTheme.CreateFont(9.0f);
             Size reasonMeasured = TextRenderer.MeasureText(
                 _reasonLabel.Text,
                 rf,
-                new Size(textW, 80),
+                new Size(textW, 90),
                 TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
 
-            int reasonH = Math.Clamp(reasonMeasured.Height + 4, 22, 46);
-            int rowH = Math.Max(84, pad + 22 + 4 + reasonH + pad);
+            int reasonH = Math.Clamp(reasonMeasured.Height + 6, 24, 52);
+            int rowH = Math.Max(104, pad + titleH + 2 + metaH + 4 + reasonH + pad);
             Height = rowH;
 
             _thumb.Location = new Point(pad, (rowH - _thumb.Height) / 2);
-            _titleLabel.Bounds = new Rectangle(textLeft, pad + 2, textW, 22);
-            _reasonLabel.Bounds = new Rectangle(textLeft, _titleLabel.Bottom + 4, textW, reasonH);
+            _titleLabel.Bounds = new Rectangle(textLeft, pad, textW, titleH);
+            _metaLabel.Bounds = new Rectangle(textLeft, _titleLabel.Bottom + 2, textW, metaH);
+            _reasonLabel.Bounds = new Rectangle(textLeft, _metaLabel.Bottom + 4, textW, reasonH);
             _actionButton.Location = new Point(width - btnW - pad, (rowH - _actionButton.Height) / 2);
         }
     }

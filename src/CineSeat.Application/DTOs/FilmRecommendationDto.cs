@@ -16,6 +16,7 @@ public sealed record FilmRecommendationItemDto(
 
 public sealed record FilmRecommendationResponseDto(
     bool UsedGeminiApi,
+    string ActiveProvider,
     string StatusMessage,
     string AssistantReply,
     IReadOnlyList<FilmRecommendationItemDto> Recommendations);

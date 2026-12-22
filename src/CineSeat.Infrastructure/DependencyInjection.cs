@@ -35,7 +35,8 @@ public static class DependencyInjection
         services.AddScoped<IScreeningService, ScreeningService>();
         services.AddScoped<IBookingService, BookingService>();
 
-        services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+        services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(45) });
+        services.AddSingleton<OllamaFilmRecommendationService>();
         services.AddScoped<IFilmRecommendationService, GeminiFilmRecommendationService>();
 
         return services;
